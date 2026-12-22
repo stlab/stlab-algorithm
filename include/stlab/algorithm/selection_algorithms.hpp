@@ -438,10 +438,12 @@ P selection_foreach(S&& selection, R&& range, P proc) {
 }
 
 /// Returns the first boundary not less than position and the number preceding it.
+/// The returned iterator borrows the selection's boundary storage.
 /// Shared ordering/example applies; O(B) time, or O(log(B+1)) comparisons/increments
 /// for sized random-access ranges.
 template <selection_detail::selection_range S, class Position, class C = std::less<>>
-    requires std::strict_weak_order<C&, std::ranges::range_reference_t<S>, Position>
+    requires std::ranges::borrowed_range<S> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<S>, Position>
 auto selection_find_boundary(S&& selection, const Position& position, C comp = {}) {
     auto first = std::ranges::begin(selection);
     if constexpr (std::ranges::random_access_range<S> && std::ranges::sized_range<S>) {
@@ -558,20 +560,30 @@ Selection index_set_to_selection(R&& indices) {
 
 /// Appends selected indices in [0,max_index) and returns advanced output.
 /// Boundaries are strictly increasing nonnegative offsets; output does not overwrite them.
-/// Takes O(max_index+B) time. Example: {1,3}, initially false, max_index=4 yields {1,2}.
+/// Takes O(B+K) time for B visited boundaries and K emitted indices, using constant
+/// auxiliary space. Example: {1,3}, initially false, max_index=4 yields {1,2}.
 template <selection_detail::offset_selection S, std::integral N, class O>
     requires std::weakly_incrementable<O> && std::indirectly_writable<O, N>
 O selection_to_index_set(S&& selection, N max_index, O output) {
     auto boundary = std::ranges::begin(selection);
     const auto last = std::ranges::end(selection);
     bool inside = selection.start_selected();
-    for (N index = 0; index < max_index; ++index) {
-        if (boundary != last && std::cmp_equal(*boundary, index)) {
-            inside = !inside;
-            ++boundary;
-        }
-        if (inside) *output++ = index;
+    N index = 0;
+    while (boundary != last) {
+        const auto next_boundary = *boundary;
+        if (!std::cmp_less(next_boundary, max_index)) break;
+        const auto stop = static_cast<N>(next_boundary);
+        if (inside)
+            for (; index < stop; ++index)
+                *output++ = index;
+        else
+            index = stop;
+        inside = !inside;
+        ++boundary;
     }
+    if (inside)
+        for (; index < max_index; ++index)
+            *output++ = index;
     return output;
 }
 

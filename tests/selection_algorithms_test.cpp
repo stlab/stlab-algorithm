@@ -9,9 +9,25 @@
 #include <forward_list>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <numeric>
 #include <ranges>
+#include <span>
 #include <vector>
+
+namespace selection_test {
+
+/// A selection borrowing its boundary storage, initially unselected.
+struct borrowed_selection : std::span<const std::size_t> {
+    using std::span<const std::size_t>::span;
+    /// Returns the state preceding every boundary.
+    bool start_selected() const { return false; }
+};
+
+} // namespace selection_test
+
+template <>
+inline constexpr bool std::ranges::enable_borrowed_range<selection_test::borrowed_selection> = true;
 
 namespace {
 
@@ -40,6 +56,18 @@ struct selection {
     /// Appends a boundary in amortized constant time for vector storage.
     void push_back(std::size_t value) { boundaries.push_back(value); }
 };
+
+/// Whether boundary lookup can safely accept the supplied selection category.
+template <class S>
+concept boundary_lookup_callable =
+    requires(S&& s) { stlab::selection_find_boundary(std::forward<S>(s), std::size_t{}); };
+
+static_assert(boundary_lookup_callable<selection<>&>);
+static_assert(boundary_lookup_callable<const selection<>&>);
+static_assert(boundary_lookup_callable<selection_test::borrowed_selection>);
+static_assert(boundary_lookup_callable<const selection_test::borrowed_selection>);
+static_assert(!boundary_lookup_callable<selection<>>);
+static_assert(!boundary_lookup_callable<const selection<>>);
 
 /// An owning selection intentionally without const iteration.
 struct mutable_selection {
@@ -111,6 +139,60 @@ struct counted_iterator {
     /// Returns whether both positions refer to the same element.
     friend bool operator==(counted_iterator a, counted_iterator b) {
         return a.current == b.current;
+    }
+};
+
+/// Counts all boundary access, traversal, comparison, and selection-state queries.
+struct counted_boundary_selection {
+    /// A borrowed forward boundary iterator charging each operation to its selection.
+    struct iterator {
+        using value_type = std::size_t;
+        using difference_type = std::ptrdiff_t;
+        using iterator_category = std::forward_iterator_tag;
+        const std::size_t* current{};
+        std::size_t* work{};
+
+        /// Borrows the current boundary and records one read.
+        const std::size_t& operator*() const {
+            ++*work;
+            return *current;
+        }
+        /// Advances and records one increment.
+        iterator& operator++() {
+            ++*work;
+            ++current;
+            return *this;
+        }
+        /// Advances and returns the previous position.
+        iterator operator++(int) {
+            auto old = *this;
+            ++*this;
+            return old;
+        }
+        /// Compares positions and records one comparison.
+        friend bool operator==(iterator x, iterator y) {
+            if (x.work) ++*x.work;
+            return x.current == y.current;
+        }
+    };
+
+    std::array<std::size_t, 4> boundaries{128, 130, 512, 514};
+    std::size_t* work;
+
+    /// Borrows the first boundary and records one range query.
+    iterator begin() const {
+        ++*work;
+        return {boundaries.data(), work};
+    }
+    /// Borrows the end position and records one range query.
+    iterator end() const {
+        ++*work;
+        return {boundaries.data() + boundaries.size(), work};
+    }
+    /// Returns the initial state and records one state query.
+    bool start_selected() const {
+        ++*work;
+        return false;
     }
 };
 
@@ -431,4 +513,47 @@ TEST_CASE("index conversions coalesce consecutive positions and honor initial st
     auto [next, value] = stlab::find_sequence_end(indices.begin(), indices.end(), 0u);
     CHECK(next == indices.begin() + 2);
     CHECK(value == 2);
+}
+
+TEST_CASE("sparse index conversion visits boundaries rather than unselected indices") {
+    std::size_t work = 0;
+    counted_boundary_selection selected{{128, 130, 512, 514}, &work};
+    std::vector<std::size_t> output;
+    stlab::selection_to_index_set(selected, std::size_t{2048}, std::back_inserter(output));
+    CHECK(output == std::vector<std::size_t>{128, 129, 512, 513});
+    const auto total_work = work + output.size();
+    const auto bound = 8 * (selected.boundaries.size() + output.size() + 1);
+    CAPTURE(total_work);
+    CAPTURE(bound);
+    CHECK(total_work <= bound);
+
+    auto convert = [](auto&& s, auto limit) {
+        std::vector<std::size_t> indices;
+        stlab::selection_to_index_set(s, limit, std::back_inserter(indices));
+        return indices;
+    };
+    CHECK(convert(selection<>({2}), 5u) == std::vector<std::size_t>{2, 3, 4});
+    CHECK(convert(selection<>({3, 5}, true), 3u) == std::vector<std::size_t>{0, 1, 2});
+    CHECK(convert(selection<>({5}, true), 3u) == std::vector<std::size_t>{0, 1, 2});
+    CHECK(convert(selection<>({5}), 3u).empty());
+    CHECK(convert(selection<>(true), 3u) == std::vector<std::size_t>{0, 1, 2});
+    CHECK(convert(selection<>({0}, true), 0u).empty());
+    CHECK(convert(selection<>(false), 255u).empty());
+    constexpr auto limit = std::numeric_limits<unsigned char>::max();
+    const selection<> near_limit({std::size_t{limit} - 2, limit, std::size_t{limit} + 1});
+    CHECK(convert(near_limit, limit) ==
+          std::vector<std::size_t>{std::size_t{limit} - 2, std::size_t{limit} - 1});
+}
+
+TEST_CASE("boundary lookup accepts borrowed temporaries without restricting partition inputs") {
+    std::array<std::size_t, 2> boundaries{1, 3};
+    auto [found, count] =
+        stlab::selection_find_boundary(selection_test::borrowed_selection(boundaries), 2u);
+    CHECK(*found == 3);
+    CHECK(count == 1);
+    const selection<> owned({1, 3});
+    CHECK(*stlab::selection_find_boundary(owned, 2u).first == 3);
+    std::array values{0, 1, 2, 3};
+    auto [first, last] = stlab::selection_stable_partition_about(selection<>({1, 3}), values, 2);
+    CHECK(std::vector<int>(first, last) == std::vector<int>{1, 2});
 }
