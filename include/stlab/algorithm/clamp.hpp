@@ -1,0 +1,42 @@
+/*
+    Copyright 2013 Adobe
+    Distributed under the Boost Software License, Version 1.0.
+    (See accompanying file LICENSE or https://www.boost.org/LICENSE_1_0.txt)
+*/
+#ifndef STLAB_ALGORITHM_CLAMP_HPP
+#define STLAB_ALGORITHM_CLAMP_HPP
+
+#include <concepts>
+#include <functional>
+#include <stlab/algorithm/config.hpp>
+#include <stlab/algorithm/select.hpp>
+#include <type_traits>
+#include <utility>
+
+namespace stlab {
+STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
+
+/// Borrows value within ordered bounds, otherwise the exceeded mutable bound.
+///
+/// Comp is a strict weak ordering and high is not less than low. Equivalent value
+/// wins ties with either bound. For const arguments use std::ranges::clamp.
+/// Example: `clamp(value, low, high) = 0` changes the selected argument.
+template <class T, class C = std::less<>>
+    requires(!std::is_const_v<T>) && std::strict_weak_order<C&, T&, T&>
+constexpr T& clamp(T& value, T& low, T& high, C comp = {}) {
+    return stlab::select_1_3_ac(low, value, high, std::move(comp));
+}
+
+/// Borrows the stable median of low, value, high without requiring ordered bounds.
+///
+/// Comp is a strict weak ordering; uses at most three comparisons.
+/// Example: `clamp_unordered(value, high, low)` also accepts reversed bounds.
+template <class T, class C = std::less<>>
+    requires std::strict_weak_order<C&, T&, T&>
+constexpr T& clamp_unordered(T& value, T& low, T& high, C comp = {}) {
+    return stlab::select_1_3(low, value, high, std::move(comp));
+}
+
+STLAB_ALGORITHM_VERSION_NAMESPACE_END()
+} // namespace stlab
+#endif

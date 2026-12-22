@@ -1,0 +1,434 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+#include <stlab/algorithm/selection_algorithms.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <forward_list>
+#include <functional>
+#include <iterator>
+#include <numeric>
+#include <ranges>
+#include <vector>
+
+namespace {
+
+/// A test selection whose offsets toggle its initial state.
+template <class Storage = std::vector<std::size_t>>
+struct selection {
+    using value_type = std::size_t;
+    Storage boundaries;
+    bool initial{};
+
+    /// Creates an empty boundary stream with the supplied initial state.
+    explicit selection(bool state = false) : initial(state) {}
+    /// Copies the supplied boundaries in O(B) time.
+    selection(std::initializer_list<std::size_t> values, bool state = false) :
+        boundaries(values), initial(state) {}
+    /// Borrows the first mutable boundary.
+    auto begin() { return boundaries.begin(); }
+    /// Borrows the mutable end sentinel.
+    auto end() { return boundaries.end(); }
+    /// Borrows the first immutable boundary.
+    auto begin() const { return boundaries.begin(); }
+    /// Borrows the immutable end sentinel.
+    auto end() const { return boundaries.end(); }
+    /// Returns the state preceding every boundary.
+    bool start_selected() const { return initial; }
+    /// Appends a boundary in amortized constant time for vector storage.
+    void push_back(std::size_t value) { boundaries.push_back(value); }
+};
+
+/// An owning selection intentionally without const iteration.
+struct mutable_selection {
+    using value_type = std::size_t;
+    std::vector<std::size_t> boundaries;
+    bool initial;
+    /// Creates an empty boundary stream with the supplied initial state.
+    explicit mutable_selection(bool state) : initial(state) {}
+    /// Borrows the first boundary.
+    auto begin() { return boundaries.begin(); }
+    /// Borrows the end sentinel.
+    auto end() { return boundaries.end(); }
+    /// Returns the state preceding every boundary.
+    bool start_selected() { return initial; }
+    /// Appends a boundary in amortized constant time.
+    void push_back(std::size_t value) { boundaries.push_back(value); }
+};
+
+namespace legacy_selection {
+
+/// A selection whose namespace also declares a legacy selection operation.
+struct container : selection<> {
+    using selection<>::selection;
+};
+
+/// A retired legacy overload that must not intercept stlab's internal calls.
+template <class I1, class I2, class O, class P, class C>
+O selection_operation(I1, I1, I2, I2, O, bool, bool, P, C) = delete;
+
+} // namespace legacy_selection
+
+/// Returns the mathematical state at an offset by counting preceding toggles.
+template <class S>
+bool selected(const S& s, std::size_t offset) {
+    auto count = std::ranges::count_if(s, [=](auto boundary) { return boundary <= offset; });
+    return s.initial != (count % 2 != 0);
+}
+
+/// Makes one subset of the boundary positions [0, count).
+selection<> make_selection(unsigned mask, unsigned count, bool initial) {
+    selection<> result(initial);
+    for (unsigned i = 0; i != count; ++i)
+        if ((mask & (1u << i)) != 0) result.push_back(i);
+    return result;
+}
+
+/// Counts all forward traversal performed through a borrowed iterator.
+struct counted_iterator {
+    using value_type = int;
+    using difference_type = std::ptrdiff_t;
+    using iterator_category = std::forward_iterator_tag;
+    int* current{};
+    std::size_t* increments{};
+
+    /// Borrows the current value.
+    int& operator*() const { return *current; }
+    /// Advances and records one forward increment.
+    counted_iterator& operator++() {
+        ++current;
+        ++*increments;
+        return *this;
+    }
+    /// Advances and returns the old position.
+    counted_iterator operator++(int) {
+        auto old = *this;
+        ++*this;
+        return old;
+    }
+    /// Returns whether both positions refer to the same element.
+    friend bool operator==(counted_iterator a, counted_iterator b) {
+        return a.current == b.current;
+    }
+};
+
+/// Accumulates values in invocation order without sharing state with copies.
+struct accumulator {
+    std::vector<int> values;
+    /// Records a value in amortized constant time.
+    void operator()(int value) { values.push_back(value); }
+};
+
+/// Accumulates prvalue range elements without accepting lvalue references.
+struct prvalue_accumulator {
+    int total{};
+    /// Adds the supplied temporary value.
+    void operator()(int&& value) { total += value; }
+};
+
+/// Orders boundaries in descending order; construction requires explicit state.
+struct descending {
+    int* calls;
+    /// Borrows the comparison counter.
+    explicit descending(int& count) : calls(&count) {}
+    /// Orders values descending and records one comparison.
+    bool operator()(int a, int b) {
+        ++*calls;
+        return a > b;
+    }
+};
+
+} // namespace
+
+TEST_CASE("selection Boolean operations follow truth tables for all small streams") {
+    for (unsigned a = 0; a != 16; ++a)
+        for (unsigned b = 0; b != 16; ++b)
+            for (bool initial_a : {false, true})
+                for (bool initial_b : {false, true}) {
+                    auto x = make_selection(a, 4, initial_a);
+                    auto y = make_selection(b, 4, initial_b);
+                    auto u = stlab::selection_union(x, y);
+                    auto i = stlab::selection_intersection(x, y);
+                    auto d = stlab::selection_difference(x, y);
+                    auto s = stlab::selection_symmetric_difference(x, y);
+                    CHECK(u.initial == (initial_a || initial_b));
+                    CHECK(i.initial == (initial_a && initial_b));
+                    CHECK(d.initial == (initial_a && !initial_b));
+                    CHECK(s.initial == (initial_a != initial_b));
+                    bool includes = !initial_b || initial_a;
+                    for (std::size_t p = 0; p != 6; ++p) {
+                        const bool left = selected(x, p);
+                        const bool right = selected(y, p);
+                        CHECK(selected(u, p) == (left || right));
+                        CHECK(selected(i, p) == (left && right));
+                        CHECK(selected(d, p) == (left && !right));
+                        CHECK(selected(s, p) == (left != right));
+                        includes = includes && (!right || left);
+                    }
+                    CHECK(stlab::selection_includes(x, y) == includes);
+                    CHECK(std::ranges::adjacent_find(u) == u.end());
+                    CHECK(std::ranges::adjacent_find(i) == i.end());
+                    CHECK(std::ranges::adjacent_find(d) == d.end());
+                    CHECK(std::ranges::adjacent_find(s) == s.end());
+                }
+}
+
+TEST_CASE("noncommutative operations keep operand roles after either stream ends") {
+    std::array<int, 0> empty{};
+    std::array right{2, 4};
+    std::array<int, 4> result{};
+    auto difference = [](bool a, bool b) { return a && !b; };
+    auto out = stlab::selection_operation(empty.begin(), empty.end(), right.begin(), right.end(),
+                                          result.begin(), true, false, difference, std::less<>{});
+    CHECK(out == result.begin() + 2);
+    CHECK(result[0] == 2);
+    CHECK(result[1] == 4);
+    std::array left{1};
+    out = stlab::selection_operation(left.begin(), left.end(), right.begin(), right.end(),
+                                     result.begin(), false, false, difference, std::less<>{});
+    CHECK(out == result.begin() + 3);
+    CHECK(std::vector<int>(result.begin(), out) == std::vector<int>{1, 2, 4});
+    out = stlab::selection_operation_remainder(right.begin(), right.end(), result.begin(), false,
+                                               true, difference);
+    CHECK(out == result.begin());
+    out = stlab::selection_operation_remainder(right.begin(), right.end(), result.begin(), false,
+                                               false, difference);
+    CHECK(out == result.begin() + 2);
+    CHECK(std::vector<int>(result.begin(), out) == std::vector<int>{2, 4});
+}
+
+TEST_CASE("iterator Boolean wrappers return their advanced transition outputs") {
+    std::array a{1, 3};
+    std::array b{2, 4};
+    std::array<int, 4> output{};
+    auto end =
+        stlab::selection_intersection(a.begin(), a.end(), b.begin(), b.end(), output.begin());
+    CHECK(std::vector<int>(output.begin(), end) == std::vector<int>{2, 3});
+    end = stlab::selection_difference(a.begin(), a.end(), b.begin(), b.end(), output.begin());
+    CHECK(std::vector<int>(output.begin(), end) == std::vector<int>{1, 2});
+    end = stlab::selection_symmetric_difference(a.begin(), a.end(), b.begin(), b.end(),
+                                                output.begin());
+    CHECK(std::vector<int>(output.begin(), end) == std::vector<int>{1, 2, 3, 4});
+}
+
+TEST_CASE("selection Boolean operations do not dispatch through associated legacy namespaces") {
+    legacy_selection::container left({1, 3});
+    legacy_selection::container right({2, 4});
+    auto result = stlab::selection_union(left, right);
+    CHECK(result.boundaries == std::vector<std::size_t>{1, 4});
+    CHECK_FALSE(result.initial);
+}
+
+TEST_CASE("selection operations support distinct mutable range types and custom ordering") {
+    selection<> left({1, 3});
+    selection<std::forward_list<std::size_t>> right({2, 4});
+    auto result = stlab::selection_union(left, right);
+    CHECK(result.boundaries == std::vector<std::size_t>{1, 4});
+    CHECK_FALSE(stlab::selection_includes(left, right));
+    auto [boundary, count] = stlab::selection_find_boundary(right, 3u);
+    CHECK(*boundary == 4);
+    CHECK(count == 1);
+    mutable_selection mutable_only(true);
+    mutable_only.push_back(2);
+    mutable_only.push_back(4);
+    auto mutable_result = stlab::selection_difference(mutable_only, right);
+    CHECK(mutable_result.initial);
+    CHECK(mutable_result.boundaries == std::vector<std::size_t>{2, 4});
+    std::array data{0, 1, 2, 3, 4};
+    CHECK(stlab::selection_size(mutable_only, data) == 3);
+    stlab::selection_foreach(mutable_only, data, [](int& value) { value += 10; });
+    CHECK(data == std::array{10, 11, 2, 3, 14});
+    std::array a{5, 1};
+    std::array b{4, 2};
+    std::array<int, 4> output{};
+    int comparisons = 0;
+    auto end = stlab::selection_union(a.begin(), a.end(), b.begin(), b.end(), output.begin(),
+                                      descending(comparisons));
+    CHECK(end == output.begin() + 2);
+    CHECK(output[0] == 5);
+    CHECK(output[1] == 1);
+    CHECK(comparisons > 0);
+}
+
+TEST_CASE("equivalent boundaries use the comparator rather than equality") {
+    /// An offset deliberately without equality operators.
+    struct boundary {
+        int value;
+    };
+    std::array a{boundary{1}, boundary{3}};
+    std::array b{boundary{1}, boundary{4}};
+    std::vector<boundary> output;
+    auto less = [](const boundary& x, const boundary& y) { return x.value < y.value; };
+    stlab::selection_union(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(output),
+                           less);
+    REQUIRE(output.size() == 2);
+    CHECK(output[0].value == 1);
+    CHECK(output[1].value == 4);
+    CHECK(stlab::selection_includes(b.begin(), b.end(), a.begin(), a.end(), less));
+}
+
+TEST_CASE("selected traversal preserves functor state and advances raw pointer outputs") {
+    selection<> s({1, 3, 4, 6});
+    std::forward_list<int> values{0, 1, 2, 3, 4, 5, 6};
+    std::array<int, 7> yes{};
+    std::array<int, 7> no{};
+    auto copied = stlab::selection_copy(s, values, yes.data());
+    CHECK(copied == yes.data() + 4);
+    CHECK(std::vector<int>(yes.data(), copied) == std::vector<int>{1, 2, 4, 5});
+    auto [false_end, true_end] = stlab::selection_partition_copy(s, values, no.data(), yes.data());
+    CHECK(false_end == no.data() + 3);
+    CHECK(true_end == yes.data() + 4);
+    CHECK(std::vector<int>(no.data(), false_end) == std::vector<int>{0, 3, 6});
+    CHECK(std::vector<int>(yes.data(), true_end) == std::vector<int>{1, 2, 4, 5});
+    auto proc = stlab::selection_foreach(s, values, accumulator{});
+    CHECK(proc.values == std::vector<int>{1, 2, 4, 5});
+    CHECK(stlab::selection_size(s, values) == 4);
+    CHECK_FALSE(stlab::is_selected(s, 0u));
+    CHECK(stlab::is_selected(s, 1u));
+    CHECK_FALSE(stlab::is_selected(s, 3u));
+    CHECK(stlab::selection_find_boundary(s, 3u).second == 1);
+    CHECK(*stlab::selection_find_boundary(s, 3u).first == 3);
+}
+
+TEST_CASE("empty and universal selections work on empty and nonempty ranges") {
+    std::array<int, 0> empty{};
+    std::array values{1, 2, 3};
+    selection<> none;
+    selection<> all(true);
+    CHECK(stlab::selection_size(none, values) == 0);
+    CHECK(stlab::selection_size(all, values) == 3);
+    CHECK(stlab::selection_size(all, empty) == 0);
+    CHECK(stlab::selection_foreach(all, empty, accumulator{}).values.empty());
+    CHECK(stlab::is_selected(all, 100u));
+    CHECK(stlab::selection_find_boundary(all, 0u).first == all.end());
+    std::array<int, 3> output{};
+    CHECK(stlab::selection_copy(none, values, output.data()) == output.data());
+    CHECK(stlab::selection_copy(all, empty, output.data()) == output.data());
+    CHECK(stlab::selection_partition_copy(all, empty, output.data(), output.data()).first ==
+          output.data());
+}
+
+TEST_CASE("selected traversal preserves the reference category of prvalue ranges") {
+    selection<> s({1, 4});
+    auto values = std::views::iota(0, 5);
+    auto result = stlab::selection_foreach(s, values, prvalue_accumulator{});
+    CHECK(result.total == 6);
+    std::array<int, 5> output{};
+    auto end = stlab::selection_copy(s, values, output.data());
+    CHECK(std::vector<int>(output.data(), end) == std::vector<int>{1, 2, 3});
+}
+
+TEST_CASE("offset traversals scan forward ranges linearly") {
+    constexpr std::size_t n = 128;
+    std::array<int, n> values{};
+    std::array<int, n> output{};
+    selection<> s;
+    for (std::size_t p = 0; p <= n; ++p)
+        s.push_back(p);
+    std::size_t increments = 0;
+    auto range = std::ranges::subrange(counted_iterator{values.data(), &increments},
+                                       counted_iterator{values.data() + n, &increments});
+    stlab::selection_copy(s, range, output.data());
+    CHECK(increments <= 2 * n);
+    increments = 0;
+    CHECK(stlab::selection_size(s, range) == n / 2);
+    CHECK(increments <= 2 * n);
+    increments = 0;
+    stlab::selection_foreach(s, range, accumulator{});
+    CHECK(increments <= 2 * n);
+    increments = 0;
+    stlab::selection_partition_copy(s, range, output.data(), output.data() + n / 2);
+    CHECK(increments <= 2 * n);
+}
+
+TEST_CASE("stable partitions preserve both subsequences at every pivot") {
+    constexpr std::size_t n = 5;
+    for (unsigned mask = 0; mask != (1u << (n + 1)); ++mask)
+        for (bool initial : {false, true}) {
+            auto s = make_selection(mask, n + 1, initial);
+            std::vector<int> expected;
+            std::size_t unselected_count = 0;
+            for (int i = 0; i != n; ++i)
+                if (!selected(s, i)) {
+                    expected.push_back(i);
+                    ++unselected_count;
+                }
+            for (int i = 0; i != n; ++i)
+                if (selected(s, i)) expected.push_back(i);
+            std::forward_list<int> values{0, 1, 2, 3, 4};
+            auto middle = stlab::selection_stable_partition(s, values);
+            CHECK(std::vector<int>(values.begin(), values.end()) == expected);
+            CHECK(std::distance(values.begin(), middle) == unselected_count);
+            for (std::size_t pivot = 0; pivot <= n; ++pivot) {
+                expected.clear();
+                for (std::size_t i = 0; i != pivot; ++i)
+                    if (!selected(s, i)) expected.push_back(static_cast<int>(i));
+                const auto first_selected = expected.size();
+                for (std::size_t i = 0; i != n; ++i)
+                    if (selected(s, i)) expected.push_back(static_cast<int>(i));
+                const auto last_selected = expected.size();
+                for (std::size_t i = pivot; i != n; ++i)
+                    if (!selected(s, i)) expected.push_back(static_cast<int>(i));
+                values = {0, 1, 2, 3, 4};
+                auto [first, last] = stlab::selection_stable_partition_about(s, values, pivot);
+                CHECK(std::vector<int>(values.begin(), values.end()) == expected);
+                CHECK(std::distance(values.begin(), first) == first_selected);
+                CHECK(std::distance(values.begin(), last) == last_selected);
+            }
+        }
+}
+
+TEST_CASE("stable partition handles empty ranges and iterator overload state") {
+    selection<> s({0}, true);
+    std::array<int, 0> empty{};
+    CHECK(stlab::selection_stable_partition(s, empty) == empty.end());
+    CHECK(stlab::selection_stable_partition_about(s, empty, 0) ==
+          std::pair(empty.begin(), empty.end()));
+    std::array values{0, 1, 2, 3};
+    std::array boundaries{1, 3};
+    auto middle = stlab::selection_stable_partition(
+        boundaries.begin(), boundaries.end(), values.begin(), values.begin(), values.end(), 1);
+    CHECK(values == std::array{1, 2, 0, 3});
+    CHECK(middle == values.begin() + 2);
+}
+
+TEST_CASE("stable partition does not restart forward scans at the original range beginning") {
+    constexpr std::size_t n = 512;
+    std::array<int, n> values{};
+    std::iota(values.begin(), values.end(), 0);
+    selection<> s;
+    for (std::size_t p = 0; p <= n; ++p)
+        s.push_back(p);
+    std::size_t increments = 0;
+    auto range = std::ranges::subrange(counted_iterator{values.data(), &increments},
+                                       counted_iterator{values.data() + n, &increments});
+    auto middle = stlab::selection_stable_partition(s, range);
+    CHECK(middle.current == values.data() + n / 2);
+    CHECK(increments <= 12 * n * 11);
+    for (std::size_t p = 0; p != n / 2; ++p) {
+        CHECK(values[p] == 2 * p + 1);
+        CHECK(values[p + n / 2] == 2 * p);
+    }
+}
+
+TEST_CASE("index conversions coalesce consecutive positions and honor initial state") {
+    std::array indices{0u, 1u, 4u, 6u, 7u};
+    std::vector<unsigned> boundaries;
+    auto out = stlab::index_set_to_selection(indices.begin(), indices.end(),
+                                             std::back_inserter(boundaries));
+    *out = 10;
+    CHECK(boundaries == std::vector<unsigned>{0, 2, 4, 5, 6, 8, 10});
+    auto s = stlab::index_set_to_selection<selection<>>(indices);
+    CHECK(s.boundaries == std::vector<std::size_t>{0, 2, 4, 5, 6, 8});
+    std::array<unsigned, 8> result{};
+    auto end = stlab::selection_to_index_set(s, 8u, result.data());
+    CHECK(std::vector<unsigned>(result.data(), end) == std::vector<unsigned>{0, 1, 4, 6, 7});
+    selection<> all(true);
+    end = stlab::selection_to_index_set(all, 3u, result.data());
+    CHECK(std::vector<unsigned>(result.data(), end) == std::vector<unsigned>{0, 1, 2});
+    auto [next, value] = stlab::find_sequence_end(indices.begin(), indices.end(), 0u);
+    CHECK(next == indices.begin() + 2);
+    CHECK(value == 2);
+}

@@ -5,30 +5,62 @@ CPMAddPackage("gh:stlab/cpp-library@7.2.0")
 include("${cpp-library_SOURCE_DIR}/cpp-library.cmake")
 cpp_library_enable_dependency_tracking()
 
-project(stlab-node-algorithms LANGUAGES CXX)
+project(stlab-algorithm LANGUAGES CXX)
 include(CTest)
 
 cpp_library_setup(
-    DESCRIPTION "Algorithms for intrusive node iterators."
+    DESCRIPTION "Generic C++20 algorithms and iterator utilities."
     NAMESPACE stlab
     HEADERS
-        algorithm/reverse.hpp
-        iterator/concepts.hpp
+        algorithm/append.hpp
+        algorithm/binary_search.hpp
+        algorithm/clamp.hpp
+        algorithm/copy.hpp
+        algorithm/erase.hpp
+        algorithm/filter.hpp
+        algorithm/find.hpp
+        algorithm/for_each_position.hpp
+        algorithm/gather.hpp
+        algorithm/identity_element.hpp
+        algorithm/iota.hpp
+        algorithm/median.hpp
+        algorithm/minmax.hpp
+        algorithm/node_reverse.hpp
+        algorithm/numeric.hpp
+        algorithm/other_of.hpp
+        algorithm/reduce.hpp
+        algorithm/reverse_until.hpp
+        algorithm/rotate.hpp
+        algorithm/select.hpp
+        algorithm/selection_algorithms.hpp
+        algorithm/sort.hpp
+        algorithm/sorted.hpp
+        algorithm/tuple.hpp
+        iterator/node_concepts.hpp
         iterator/set_next.hpp
-    TESTS node_algorithms_test.cpp
-    INSTALL_OPTION STLAB_NODE_ALGORITHMS_INSTALL
+    TESTS node_algorithms_test.cpp sequence_utilities_test.cpp container_algorithms_test.cpp
+        algorithm_families_test.cpp selection_algorithms_test.cpp
+    EXAMPLES node_reversal.cpp
+    DOCS_INPUTS docs/tutorial.md docs/migration.md
+    DOCS_OPTIONS
+        "USE_MDFILE_AS_MAINPAGE = \"${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorial.md\""
+    INSTALL_OPTION STLAB_ALGORITHM_INSTALL
     ENABLE_THREADS OFF
 )
 
+if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
+    target_compile_definitions(algorithm_families_test PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+endif()
+
 configure_file(
-    include/stlab/node_algorithms/config.hpp.in
-    "${CMAKE_CURRENT_BINARY_DIR}/include/stlab/node_algorithms/config.hpp"
+    include/stlab/algorithm/config.hpp.in
+    "${CMAKE_CURRENT_BINARY_DIR}/include/stlab/algorithm/config.hpp"
     @ONLY
 )
-target_include_directories(stlab-node-algorithms INTERFACE
+target_include_directories(stlab-algorithm INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>)
-target_sources(stlab-node-algorithms INTERFACE
+target_sources(stlab-algorithm INTERFACE
     FILE_SET headers
     TYPE HEADERS
     BASE_DIRS "${CMAKE_CURRENT_BINARY_DIR}/include"
-    FILES "${CMAKE_CURRENT_BINARY_DIR}/include/stlab/node_algorithms/config.hpp")
+    FILES "${CMAKE_CURRENT_BINARY_DIR}/include/stlab/algorithm/config.hpp")

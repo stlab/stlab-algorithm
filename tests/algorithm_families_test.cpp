@@ -1,0 +1,368 @@
+/*
+    Copyright 2026 Sean Parent
+    Distributed under the Boost Software License, Version 1.0.
+    (See accompanying file LICENSE or https://www.boost.org/LICENSE_1_0.txt)
+*/
+#include <doctest/doctest.h>
+
+// Model STLab's unversioned implementation namespace to detect inline-namespace collisions.
+namespace stlab::detail {
+inline constexpr bool algorithm_family_namespace_probe = true;
+}
+
+#include <stlab/algorithm/binary_search.hpp>
+#include <stlab/algorithm/clamp.hpp>
+#include <stlab/algorithm/copy.hpp>
+#include <stlab/algorithm/filter.hpp>
+#include <stlab/algorithm/find.hpp>
+#include <stlab/algorithm/for_each_position.hpp>
+#include <stlab/algorithm/gather.hpp>
+#include <stlab/algorithm/identity_element.hpp>
+#include <stlab/algorithm/iota.hpp>
+#include <stlab/algorithm/median.hpp>
+#include <stlab/algorithm/minmax.hpp>
+#include <stlab/algorithm/other_of.hpp>
+#include <stlab/algorithm/reduce.hpp>
+#include <stlab/algorithm/rotate.hpp>
+#include <stlab/algorithm/select.hpp>
+#include <stlab/algorithm/sorted.hpp>
+
+static_assert(stlab::detail::algorithm_family_namespace_probe);
+
+#include <algorithm>
+#include <array>
+#include <forward_list>
+#include <functional>
+#include <iterator>
+#include <ranges>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+struct keyed {
+    int key;
+    int identity;
+};
+
+struct key_less {
+    bool operator()(const keyed& a, const keyed& b) const { return a.key < b.key; }
+};
+
+// Different difference types reproduce the old random-access copy_bounded failure.
+template <class T>
+struct short_difference_iterator {
+    using value_type = T;
+    using difference_type = short;
+    using iterator_concept = std::random_access_iterator_tag;
+    T* pointer{};
+    T& operator*() const { return *pointer; }
+    T& operator[](difference_type n) const { return pointer[n]; }
+    short_difference_iterator& operator++() {
+        ++pointer;
+        return *this;
+    }
+    short_difference_iterator operator++(int) {
+        auto old = *this;
+        ++*this;
+        return old;
+    }
+    short_difference_iterator& operator--() {
+        --pointer;
+        return *this;
+    }
+    short_difference_iterator operator--(int) {
+        auto old = *this;
+        --*this;
+        return old;
+    }
+    short_difference_iterator& operator+=(difference_type n) {
+        pointer += n;
+        return *this;
+    }
+    short_difference_iterator& operator-=(difference_type n) {
+        pointer -= n;
+        return *this;
+    }
+    friend short_difference_iterator operator+(short_difference_iterator i, difference_type n) {
+        return i += n;
+    }
+    friend short_difference_iterator operator+(difference_type n, short_difference_iterator i) {
+        return i += n;
+    }
+    friend short_difference_iterator operator-(short_difference_iterator i, difference_type n) {
+        return i -= n;
+    }
+    friend difference_type operator-(short_difference_iterator a, short_difference_iterator b) {
+        return static_cast<difference_type>(a.pointer - b.pointer);
+    }
+    friend auto operator<=>(short_difference_iterator, short_difference_iterator) = default;
+};
+
+template <class R>
+concept can_binary_find = requires(R&& r) { stlab::binary_find(std::forward<R>(r), 2); };
+
+template <class R>
+concept can_find_range = requires(R&& r) { stlab::find_range(std::forward<R>(r), 2); };
+
+template <class R>
+concept can_rotate = requires(R&& r) { stlab::rotate(std::forward<R>(r), std::ranges::begin(r)); };
+
+static_assert(!can_binary_find<std::vector<int>>);
+static_assert(can_binary_find<std::vector<int>&>);
+static_assert(!can_find_range<std::vector<int>>);
+static_assert(!can_rotate<std::vector<int>>);
+static_assert(std::random_access_iterator<short_difference_iterator<int>>);
+
+} // namespace
+
+TEST_CASE("binary_find uses ordering equivalence and first matching position") {
+    std::array values{keyed{1, 0}, keyed{2, 1}, keyed{2, 2}, keyed{4, 3}};
+    CHECK(stlab::binary_find(values, keyed{2, 9}, key_less{}) == values.begin() + 1);
+    CHECK(stlab::binary_find(values, 4, std::less<>{}, &keyed::key) == values.begin() + 3);
+    CHECK(stlab::binary_find(values, 3, std::less<>{}, &keyed::key) == values.end());
+    std::forward_list<int> forward{1, 3, 5};
+    CHECK(*stlab::binary_find(forward, 3) == 3);
+    CHECK(stlab::binary_find(forward, 0) == forward.end());
+    std::array<int, 0> empty{};
+    CHECK(stlab::binary_find(empty, 1) == empty.end());
+}
+
+TEST_CASE("bounded and sentinel copies stop at the right boundary") {
+    int source[]{1, 2, 3, 4};
+    int destination[]{9, 9};
+    auto result = stlab::copy_bounded(std::begin(source), std::end(source),
+                                      short_difference_iterator<int>{destination},
+                                      short_difference_iterator<int>{destination + 2});
+    CHECK(result.first == source + 2);
+    CHECK(result.second.pointer == destination + 2);
+    CHECK(std::ranges::equal(destination, std::array{1, 2}));
+    int larger[6]{};
+    CHECK(stlab::copy_bounded(source, larger).second == larger + 4);
+    CHECK(stlab::copy_bounded(source, source, larger, larger + 6).first == source);
+    CHECK(stlab::copy_bounded(source, source + 4, larger, larger).first == source);
+    std::istringstream input{"5 6 7"};
+    auto input_result = stlab::copy_bounded(std::istream_iterator<int>{input},
+                                            std::istream_iterator<int>{}, larger, larger + 2);
+    CHECK(larger[0] == 5);
+    CHECK(larger[1] == 6);
+    CHECK(*input_result.first == 7);
+    const char text[]{"abc"};
+    std::string copied;
+    auto sentinel_result = stlab::copy_sentinel(text, std::back_inserter(copied));
+    CHECK(copied == "abc");
+    CHECK(sentinel_result.first == text + 3);
+    CHECK(stlab::copy_sentinel(source, larger, 3).first == source + 2);
+    CHECK(stlab::copy_sentinel(source, larger, 1).first == source);
+}
+
+TEST_CASE("filter permits zero or multiple outputs and position traversal exposes iterators") {
+    std::istringstream input{"1 2 3"};
+    std::vector<int> result;
+    stlab::filter(std::ranges::istream_view<int>(input), std::back_inserter(result),
+                  [](int value, auto output) {
+                      if (value % 2) {
+                          *output++ = value;
+                          *output++ = -value;
+                      }
+                      return output;
+                  });
+    CHECK(result == std::vector<int>{1, -1, 3, -3});
+    std::array<int, 0> empty{};
+    int calls = 0;
+    stlab::filter(empty, result.begin(), [&](int, auto output) {
+        ++calls;
+        return output;
+    });
+    CHECK(calls == 0);
+    stlab::for_each_position(result, [](auto position) { *position *= 2; });
+    CHECK(result == std::vector<int>{2, -2, 6, -6});
+    stlab::for_each_position(empty, [&](auto) { ++calls; });
+    CHECK(calls == 0);
+    std::istringstream positions{"2 3"};
+    int total = 0;
+    stlab::for_each_position(std::ranges::istream_view<int>(positions),
+                             [&](auto& position) { total += *position; });
+    CHECK(total == 5);
+    std::vector<int> written;
+    stlab::for_each_position(std::counted_iterator{std::back_inserter(written), 2},
+                             std::default_sentinel, [](auto& position) { *position = 7; });
+    CHECK(written == std::vector<int>{7, 7});
+}
+
+TEST_CASE("find helpers identify the first maximal matching run") {
+    std::forward_list<int> values{1, 2, 2, 3, 2};
+    CHECK(*stlab::find_not(values, 1) == 2);
+    auto run = stlab::find_range(values, 2);
+    CHECK(std::distance(run.first, run.second) == 2);
+    CHECK(*run.second == 3);
+    auto odds = stlab::find_range_if(values, [](int x) { return x % 2 != 0; });
+    CHECK(odds.first == values.begin());
+    CHECK(std::distance(odds.first, odds.second) == 1);
+    CHECK(stlab::find_range(values, 7) == std::pair{values.end(), values.end()});
+    std::array all{2, 2};
+    CHECK(stlab::find_not(all, 2) == all.end());
+    CHECK(stlab::find_range(all, 2) == std::pair{all.begin(), all.end()});
+    std::array<int, 0> empty{};
+    CHECK(stlab::find_range(empty, 1) == std::pair{empty.end(), empty.end()});
+    std::istringstream input{"1 1 4"};
+    auto view = std::ranges::istream_view<int>(input);
+    CHECK(*stlab::find_not(view, 1) == 4);
+}
+
+TEST_CASE("gather stably surrounds the pivot") {
+    std::vector<int> values{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    auto even = [](int x) { return x % 2 == 0; };
+    auto gathered = stlab::gather(values, values.begin() + 4, even);
+    CHECK(values == std::vector<int>{1, 3, 0, 2, 4, 6, 8, 5, 7, 9});
+    CHECK(gathered == std::pair{values.begin() + 2, values.begin() + 7});
+    CHECK(stlab::gather(values, values.begin(), [](int) { return false; }) ==
+          std::pair{values.begin(), values.begin()});
+    CHECK(stlab::gather(values, values.end(), [](int) { return true; }) ==
+          std::pair{values.begin(), values.end()});
+    values.clear();
+    CHECK(stlab::gather(values, values.begin(), even) == std::pair{values.end(), values.end()});
+}
+
+TEST_CASE("iota returns its next value and identities and other_of retain their semantics") {
+    std::array<int, 3> values{};
+    CHECK(stlab::iota(values, 4) == 7);
+    CHECK(values == std::array{4, 5, 6});
+    CHECK(stlab::iota(values.begin(), values.begin(), 8) == 8);
+    std::vector<int> appended;
+    CHECK(stlab::iota(std::counted_iterator{std::back_inserter(appended), 2}, std::default_sentinel,
+                      9) == 11);
+    CHECK(appended == std::vector<int>{9, 10});
+    CHECK(stlab::identity_element<std::plus<int>>{}() == 0);
+    CHECK(stlab::identity_element<std::multiplies<int>>{}() == 1);
+    std::pair pair{2, 3};
+    CHECK(&stlab::other_of(pair, 2) == &pair.second);
+    CHECK(&stlab::other_of(pair, 3, std::equal_to<>{}) == &pair.first);
+}
+
+TEST_CASE("stable reference selection preserves identity across every key arrangement") {
+    for (int a = 0; a != 3; ++a)
+        for (int b = 0; b != 3; ++b)
+            for (int c = 0; c != 3; ++c) {
+                std::array values{keyed{a, 0}, keyed{b, 1}, keyed{c, 2}};
+                std::array order{&values[0], &values[1], &values[2]};
+                std::stable_sort(order.begin(), order.end(),
+                                 [](auto x, auto y) { return x->key < y->key; });
+                auto& [x, y, z] = values;
+                CHECK(&stlab::select_0_2(x, y, key_less{}) == (b < a ? &y : &x));
+                CHECK(&stlab::select_1_2(x, y, key_less{}) == (b < a ? &x : &y));
+                CHECK(&stlab::min(x, y, key_less{}) == (b < a ? &y : &x));
+                CHECK(&stlab::max(x, y, key_less{}) == (b < a ? &x : &y));
+                CHECK(&stlab::select_1_3(x, y, z, key_less{}) == order[1]);
+                CHECK(&stlab::median(x, y, z, key_less{}) == order[1]);
+                if (a <= b) CHECK(&stlab::select_1_3_ab(x, y, z, key_less{}) == order[1]);
+                if (a <= c) CHECK(&stlab::select_1_3_ac(x, y, z, key_less{}) == order[1]);
+                CHECK(&stlab::clamp_unordered(y, x, z, key_less{}) == order[1]);
+            }
+    int a = 1, b = 2, c = 3;
+    stlab::min(a, b) = 0;
+    stlab::max(a, b) = 4;
+    stlab::median(a, b, c) = 5;
+    CHECK(a == 0);
+    CHECK(b == 4);
+    CHECK(c == 5);
+    const int low = 1, middle = 2, high = 3;
+    CHECK(&stlab::median(low, middle, high) == &middle);
+    CHECK(&stlab::min(low, middle) == &low);
+    CHECK(&stlab::max(low, middle) == &middle);
+    CHECK(&stlab::clamp_unordered(middle, high, low) == &middle);
+}
+
+TEST_CASE("mutable clamp borrows bounds only outside them and preserves equivalent input") {
+    keyed low{1, 0}, value{1, 1}, high{3, 2};
+    CHECK(&stlab::clamp(value, low, high, key_less{}) == &value);
+    value.key = 0;
+    CHECK(&stlab::clamp(value, low, high, key_less{}) == &low);
+    value.key = 4;
+    CHECK(&stlab::clamp(value, low, high, key_less{}) == &high);
+    int a = 0, b = 1, c = 2;
+    stlab::clamp(a, b, c) = 9;
+    CHECK(b == 9);
+}
+
+TEST_CASE("balanced reduction preserves operand order and binary-counter grouping") {
+    std::vector<std::string> values{"a", "", "b", "c", "d", "e", "f", "g"};
+    CHECK(stlab::reduce_nonzeros(values, std::plus<>{}, std::string{}) == "abcdefg");
+    CHECK(stlab::reduce_balanced(values, std::plus<>{}, std::string{}) == "abcdefg");
+    std::vector<std::pair<std::string, std::string>> combinations;
+    auto concatenation = [&](const std::string& a, const std::string& b) {
+        combinations.emplace_back(a, b);
+        return a + b;
+    };
+    CHECK(stlab::reduce_balanced(values, concatenation, std::string{}) == "abcdefg");
+    CHECK(combinations ==
+          std::vector<std::pair<std::string, std::string>>{
+              {"a", "b"}, {"c", "d"}, {"ab", "cd"}, {"e", "f"}, {"ef", "g"}, {"abcd", "efg"}});
+    combinations.clear();
+    std::vector<std::string> slots{"a", "bc"};
+    CHECK(stlab::add_to_counter(slots.begin(), slots.end(), concatenation, std::string{"d"},
+                                std::string{}) == "bcad");
+    CHECK(combinations ==
+          std::vector<std::pair<std::string, std::string>>{{"a", "d"}, {"bc", "ad"}});
+    CHECK(slots == std::vector<std::string>{"", ""});
+    CHECK(stlab::add_to_counter(slots, concatenation, std::string{"x"}, std::string{}).empty());
+    CHECK(slots[0] == "x");
+    CHECK(stlab::add_to_counter(slots, concatenation, std::string{}, std::string{}).empty());
+    CHECK(slots[0] == "x");
+    std::array<int, 0> empty{};
+    CHECK(stlab::reduce_balanced(empty, std::plus<int>{}) == 0);
+    CHECK(stlab::reduce_nonzeros(empty, std::multiplies<int>{}) == 1);
+    std::istringstream input{"0 1 2 3 4"};
+    CHECK(stlab::reduce_balanced(std::ranges::istream_view<int>(input), std::plus<int>{}) == 10);
+    std::istringstream sparse{"0 2 0 3"};
+    CHECK(stlab::reduce_nonzeros(std::ranges::istream_view<int>(sparse), std::plus<int>{}) == 5);
+    std::array zeros{0, 0};
+    CHECK(stlab::reduce_nonzeros(zeros, std::plus<int>{}) == 0);
+    std::vector<std::pair<int, int>> integer_combinations;
+    std::array cancelling{1, -1, 0, 2};
+    CHECK(stlab::reduce_nonzeros(
+              cancelling,
+              [&](int a, int b) {
+                  integer_combinations.emplace_back(a, b);
+                  return a + b;
+              },
+              0) == 2);
+    CHECK(integer_combinations == std::vector<std::pair<int, int>>{{1, -1}, {0, 2}});
+}
+
+TEST_CASE("rotate returns old and new middle positions in sequence order for forward iterators") {
+    for (int size = 0; size != 8; ++size)
+        for (int split = 0; split <= size; ++split) {
+            std::forward_list<int> values;
+            for (int n = size; n != 0; --n)
+                values.push_front(n - 1);
+            auto middle = std::next(values.begin(), split);
+            auto result = stlab::rotate(values, middle);
+            CHECK(std::distance(values.begin(), result.first) == std::min(split, size - split));
+            CHECK(std::distance(values.begin(), result.second) == std::max(split, size - split));
+            std::vector<int> expected(static_cast<std::size_t>(size));
+            stlab::iota(expected, 0);
+            std::ranges::rotate(expected, expected.begin() + split);
+            CHECK(std::ranges::equal(values, expected));
+        }
+}
+
+TEST_CASE("strict sortedness rejects adjacent equivalence unlike standard sortedness") {
+    std::array values{1, 2, 2, 3};
+    CHECK(stlab::strictly_sorted_until(values) == values.begin() + 2);
+    CHECK_FALSE(stlab::is_strictly_sorted(values));
+    CHECK(std::ranges::is_sorted(values));
+    std::forward_list<int> increasing{1, 2, 3};
+    CHECK(stlab::is_strictly_sorted(increasing));
+    std::array decreasing{3, 2, 1};
+    CHECK(stlab::is_strictly_sorted(decreasing, std::greater<>{}));
+    std::array projected{keyed{1, 0}, keyed{2, 1}};
+    CHECK(stlab::is_strictly_sorted(projected, std::less<>{}, &keyed::key));
+    std::array<int, 0> empty{};
+    CHECK(stlab::strictly_sorted_until(empty) == empty.end());
+    CHECK(stlab::is_strictly_sorted(empty));
+    std::array singleton{1};
+    CHECK(stlab::is_strictly_sorted(singleton));
+}
