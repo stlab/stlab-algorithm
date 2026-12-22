@@ -187,7 +187,7 @@ TEST_CASE("skip_node preserves reciprocal links at each list position") {
 
     SUBCASE("first") {
         stlab::unsafe::skip_node(bidirectional_node_iterator{&a});
-        CHECK(before.next == &b);
+        CHECK(std::next(bidirectional_node_iterator{&before}) == bidirectional_node_iterator{&b});
         CHECK(b.prev == &before);
         CHECK(b.next == &c);
         CHECK(c.prev == &b);
