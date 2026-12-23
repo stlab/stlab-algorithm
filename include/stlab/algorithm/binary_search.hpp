@@ -46,9 +46,9 @@ constexpr I binary_find(I first, S last, const T& value, C comp = {}, P proj = {
         std::iter_difference_t<I> count = 0;
         for (; end != last; ++end)
             ++count;
-        auto range =
-            std::ranges::subrange<I, I, std::ranges::subrange_kind::sized>(first, end, count);
-        auto result = std::ranges::lower_bound(range, value, comp, proj);
+        auto result = std::ranges::lower_bound(std::counted_iterator(first, count),
+                                               std::default_sentinel, value, comp, proj)
+                          .base();
         if (result != end && !std::invoke(comp, value, std::invoke(proj, *result))) return result;
         return end;
     }

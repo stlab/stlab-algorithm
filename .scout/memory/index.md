@@ -4,6 +4,7 @@
 
 - [[knowledge/architecture-overview.md|Architecture Overview]] (concept, 0.70) `architecture` `header-only` `c++20` `public-api` `stlab-algorithm`
 - [[knowledge/balanced-reduction-counter-invariant.md|Balanced Reduction Counter Invariant]] (observation, 0.60) `reduce-balanced` `binary-counter` `reduction` `identity-element` `associative`
+- [[knowledge/binary-find-retains-count-across-standard-library-implementations.md|binary_find retains count across standard-library implementations]] (decision, 0.99) `binary-find` `iterator-cost` `libstdc++` `regression`
 - [[knowledge/documentation-entry-points.md|Documentation Entry Points]] (concept, 0.70) `documentation` `getting-started` `doxygen` `tutorial` `migration`
 - [[knowledge/for-each-position-iterator-callback-compatibility.md|for_each_position iterator callback compatibility]] (decision, 0.95) `for_each_position` `iterators` `compatibility`
 - [[knowledge/intrusive-node-reversal-and-link-customization.md|Intrusive Node Reversal and Link Customization]] (concept, 0.70) `intrusive-node` `set-next` `reverse-nodes` `reverse-append` `forward-node-iterator` `unsafe`
