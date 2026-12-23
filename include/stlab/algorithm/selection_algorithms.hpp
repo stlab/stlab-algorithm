@@ -1120,7 +1120,7 @@ O selection_from_values(I first, S last, O output, Next next, C comp = {}) {
         using value_type = std::iter_value_t<I>;
         value_type value(*first);
         value_type end = std::invoke(next, std::as_const(value));
-        *output = value;
+        *output = std::move(value);
         ++output;
         ++first;
         while (first != last && !std::invoke(comp, end, *first) &&
@@ -1129,7 +1129,7 @@ O selection_from_values(I first, S last, O output, Next next, C comp = {}) {
             end = std::invoke(next, std::as_const(value));
             ++first;
         }
-        *output = end;
+        *output = std::move(end);
         ++output;
     }
     return output;

@@ -10,6 +10,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <numeric>
 #include <ranges>
 #include <span>
@@ -96,6 +97,21 @@ TEST_CASE("selection construction coalesces string values with a custom successo
                                  next);
     CHECK(boundaries.empty());
     CHECK(calls == 3);
+}
+
+TEST_CASE("selection construction consumes move-only coordinates") {
+    std::array values{std::make_unique<int>(1), std::make_unique<int>(2), std::make_unique<int>(4)};
+    std::vector<std::unique_ptr<int>> boundaries;
+    stlab::selection_from_values(
+        std::make_move_iterator(values.begin()), std::make_move_iterator(values.end()),
+        std::back_inserter(boundaries),
+        [](const auto& value) { return std::make_unique<int>(*value + 1); },
+        [](const auto& a, const auto& b) { return *a < *b; });
+    REQUIRE(boundaries.size() == 4);
+    CHECK((boundaries[0] && *boundaries[0] == 1));
+    CHECK((boundaries[1] && *boundaries[1] == 3));
+    CHECK((boundaries[2] && *boundaries[2] == 4));
+    CHECK((boundaries[3] && *boundaries[3] == 5));
 }
 
 TEST_CASE("selection construction supports single-pass values and ordering equivalence") {

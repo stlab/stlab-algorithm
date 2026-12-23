@@ -81,6 +81,18 @@ For selection algorithms, replace explicit Boolean initial-state flags with
 before the first boundary. Existing range types with Boolean `start_selected()`
 members remain supported. ASL adapters retain their legacy Boolean signatures.
 
+For a four-argument `selection_stable_partition_about` call, combine the original
+initial state with the parity of `prior_count`. Pass plain boundary storage so
+the range's `start_selected()` member does not override the combined state:
+
+```cpp
+const bool inside = selection.start_selected() != (prior_count % 2 != 0);
+const auto state = inside ? stlab::selection_state::selected
+                          : stlab::selection_state::unselected;
+auto boundaries = std::ranges::subrange(selection);
+auto result = stlab::selection_gather(boundaries, range, pivot, state);
+```
+
 To replace `selection_operation_remainder`, combine the remaining first stream
 with an empty second stream and keep its fixed second state. Extract `.out`
 if the caller only needs the advanced output. The legacy consecutive-index
