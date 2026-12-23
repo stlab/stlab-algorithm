@@ -42,6 +42,90 @@ static_assert(!measurable_selection<std::string>);
 static_assert(borrowed_selection_lookup<std::vector<int>&>);
 static_assert(!borrowed_selection_lookup<std::vector<int>>);
 
+TEST_CASE("offset algorithms accept plain boundary ranges and explicit enum states") {
+    std::array boundaries{1, 3, 4};
+    std::array original{0, 1, 2, 3, 4};
+    std::vector<int> output;
+    stlab::selection_copy(boundaries, original, std::back_inserter(output));
+    CHECK(output == std::vector<int>{1, 2, 4});
+    CHECK(stlab::selection_size(boundaries, original) == 3);
+    output.clear();
+    stlab::selection_copy(boundaries, original, std::back_inserter(output),
+                          stlab::selection_state::selected);
+    CHECK(output == std::vector<int>{0, 3});
+    CHECK(stlab::selection_size(boundaries, original, stlab::selection_state::selected) == 2);
+    int total = 0;
+    stlab::selection_for_each(boundaries, original, [&](int value) { total += value; });
+    CHECK(total == 7);
+    std::array<int, 5> no{};
+    std::array<int, 5> yes{};
+    auto split = stlab::selection_partition_copy(boundaries, original, no.begin(), yes.begin());
+    CHECK(split.first == no.begin() + 2);
+    CHECK(split.second == yes.begin() + 3);
+    CHECK(std::vector<int>(no.begin(), split.first) == std::vector<int>{0, 3});
+    CHECK(std::vector<int>(yes.begin(), split.second) == std::vector<int>{1, 2, 4});
+    auto values = original;
+    auto partition = stlab::selection_stable_partition(boundaries, values);
+    CHECK(values == std::array{0, 3, 1, 2, 4});
+    CHECK(partition == values.begin() + 2);
+    values = original;
+    auto gathered =
+        stlab::selection_gather(boundaries, values, 2, stlab::selection_state::selected);
+    CHECK(values == std::array{1, 0, 3, 2, 4});
+    CHECK(gathered == std::pair(values.begin() + 1, values.begin() + 3));
+}
+
+TEST_CASE("selection construction coalesces string values with a custom successor") {
+    std::vector<std::string> values{"ab", "abc", "ad"};
+    std::vector<std::string> boundaries;
+    int calls = 0;
+    auto next = [&](const std::string& value) {
+        ++calls;
+        if (value == "ab") return std::string("abc");
+        if (value == "abc") return std::string("ac");
+        return std::string("ae");
+    };
+    auto output = stlab::selection_from_values(values, std::back_inserter(boundaries), next);
+    CHECK(boundaries == std::vector<std::string>{"ab", "ac", "ad", "ae"});
+    CHECK(calls == 3);
+    *output = "af";
+    CHECK(boundaries.back() == "af");
+    boundaries.clear();
+    values.clear();
+    stlab::selection_from_values(values.begin(), values.end(), std::back_inserter(boundaries),
+                                 next);
+    CHECK(boundaries.empty());
+    CHECK(calls == 3);
+}
+
+TEST_CASE("selection construction supports single-pass values and ordering equivalence") {
+    struct key {
+        int value;
+    };
+    std::array values{key{1}, key{2}, key{4}};
+    std::vector<key> boundaries;
+    stlab::selection_from_values(
+        values.begin(), values.end(), std::back_inserter(boundaries),
+        [](const key& value) { return key{value.value + 1}; },
+        [](const key& a, const key& b) { return a.value < b.value; });
+    REQUIRE(boundaries.size() == 4);
+    CHECK(boundaries[0].value == 1);
+    CHECK(boundaries[1].value == 3);
+    CHECK(boundaries[2].value == 4);
+    CHECK(boundaries[3].value == 5);
+    std::istringstream input{"a b"};
+    auto strings = std::ranges::istream_view<std::string>(input);
+    std::vector<std::string> result;
+    stlab::selection_from_values(strings, std::back_inserter(result),
+                                 [](const std::string& x) { return x + "x"; });
+    CHECK(result == std::vector<std::string>{"a", "ax", "b", "bx"});
+    std::array floating{4.25, 4.5, 7.25};
+    std::vector<double> output;
+    stlab::selection_from_values(floating, std::back_inserter(output),
+                                 [](double x) { return x + 0.25; });
+    CHECK(output == std::vector<double>{4.25, 4.75, 7.25, 7.5});
+}
+
 TEST_CASE("string selection queries use ordering without coordinate arithmetic") {
     const std::vector<std::string> boundaries{"ab", "abc", "ac"};
     CHECK(stlab::selection_contains(boundaries, std::string("ab")));
@@ -352,21 +436,17 @@ static_assert(!stlab::selection_result<selection_test::borrowed_selection>);
 
 template <class T>
 concept index_set_conversion_callable = requires(T* first, std::vector<int>& output) {
-    stlab::index_set_to_selection(first, first, std::back_inserter(output));
+    stlab::selection_from_indices(first, first, std::back_inserter(output));
 };
 
 template <class T>
 concept index_set_range_conversion_callable =
-    requires(std::vector<T>& indices) { stlab::index_set_to_selection<selection<>>(indices); };
-
-template <class T>
-concept sequence_end_callable =
-    requires(int* first, T index) { stlab::find_sequence_end(first, first, index); };
+    requires(std::vector<T>& indices) { stlab::selection_from_indices<selection<>>(indices); };
 
 template <class T>
 concept selection_to_index_set_callable =
     requires(selection<>& s, T limit, std::vector<int>& output) {
-        stlab::selection_to_index_set(s, limit, std::back_inserter(output));
+        stlab::selection_to_indices(s, limit, std::back_inserter(output));
     };
 
 template <class T>
@@ -380,9 +460,6 @@ static_assert(!index_set_conversion_callable<char>);
 static_assert(index_set_range_conversion_callable<int>);
 static_assert(!index_set_range_conversion_callable<bool>);
 static_assert(!index_set_range_conversion_callable<char>);
-static_assert(sequence_end_callable<int>);
-static_assert(!sequence_end_callable<bool>);
-static_assert(!sequence_end_callable<char>);
 static_assert(selection_to_index_set_callable<int>);
 static_assert(!selection_to_index_set_callable<bool>);
 static_assert(!selection_to_index_set_callable<char>);
@@ -393,7 +470,7 @@ static_assert(!stable_partition_callable<char>);
 /// Whether boundary lookup can safely accept the supplied selection category.
 template <class S>
 concept boundary_lookup_callable =
-    requires(S&& s) { stlab::selection_find_boundary(std::forward<S>(s), std::size_t{}); };
+    requires(S&& s) { stlab::selection_lower_bound(std::forward<S>(s), std::size_t{}); };
 
 static_assert(boundary_lookup_callable<selection<>&>);
 static_assert(boundary_lookup_callable<const selection<>&>);
@@ -593,14 +670,14 @@ struct descending {
 
 } // namespace
 
-TEST_CASE("is_selected counts boundary parity without a second scan") {
+TEST_CASE("selection_contains counts boundary parity without a second scan") {
     std::array<int, 128> boundaries;
     std::iota(boundaries.begin(), boundaries.end(), 0);
     std::size_t increments = 0;
     counted_selection s{{boundaries.data(), &increments},
                         {boundaries.data() + boundaries.size(), &increments}};
     int comparisons = 0;
-    CHECK_FALSE(stlab::is_selected(s, 128, [&](int left, int right) {
+    CHECK_FALSE(stlab::selection_contains(s, 128, [&](int left, int right) {
         ++comparisons;
         return left < right;
     }));
@@ -632,21 +709,21 @@ TEST_CASE("selection counts and states agree for all small boundary streams") {
             for (int i = 0; i != n; ++i) {
                 const bool state = selected(s, static_cast<std::size_t>(i));
                 expected += state;
-                CHECK(stlab::is_selected(s, static_cast<std::size_t>(i)) == state);
+                CHECK(stlab::selection_contains(s, static_cast<std::size_t>(i)) == state);
             }
             CHECK(stlab::selection_size(s, sized) == expected);
             CHECK(stlab::selection_size(s, unsized) == expected);
         }
 }
 
-TEST_CASE("is_selected respects descending boundary order") {
+TEST_CASE("selection_contains respects descending boundary order") {
     int boundaries[]{8, 5, 2};
     std::size_t increments = 0;
     counted_selection s{{boundaries, &increments}, {boundaries + 3, &increments}};
-    CHECK_FALSE(stlab::is_selected(s, 9, std::greater<>{}));
-    CHECK(stlab::is_selected(s, 8, std::greater<>{}));
-    CHECK_FALSE(stlab::is_selected(s, 5, std::greater<>{}));
-    CHECK(stlab::is_selected(s, 1, std::greater<>{}));
+    CHECK_FALSE(stlab::selection_contains(s, 9, std::greater<>{}));
+    CHECK(stlab::selection_contains(s, 8, std::greater<>{}));
+    CHECK_FALSE(stlab::selection_contains(s, 5, std::greater<>{}));
+    CHECK(stlab::selection_contains(s, 1, std::greater<>{}));
 }
 
 TEST_CASE("selection Boolean operations follow truth tables for all small streams") {
@@ -760,6 +837,9 @@ TEST_CASE("selection Boolean operations do not dispatch through associated legac
     legacy_selection::container right({2, 4});
     auto result = stlab::selection_union(left, right);
     CHECK(result.boundaries == std::vector<std::size_t>{1, 4});
+    auto combined = stlab::selection_combine(left, right, std::logical_or<>{});
+    CHECK(combined.boundaries == result.boundaries);
+    CHECK(combined.start_selected() == result.start_selected());
     CHECK_FALSE(result.initial);
 }
 
@@ -769,7 +849,7 @@ TEST_CASE("selection operations support distinct mutable range types and custom 
     auto result = stlab::selection_union(left, right);
     CHECK(result.boundaries == std::vector<std::size_t>{1, 4});
     CHECK_FALSE(stlab::selection_includes(left, right));
-    auto [boundary, count] = stlab::selection_find_boundary(right, 3u);
+    auto [boundary, count] = stlab::selection_lower_bound(right, 3u);
     CHECK(*boundary == 4);
     CHECK(count == 1);
     mutable_selection mutable_only(true);
@@ -782,12 +862,12 @@ TEST_CASE("selection operations support distinct mutable range types and custom 
     CHECK(const_result.initial);
     CHECK(const_result.boundaries == std::vector<std::size_t>{1, 4});
     std::array<std::size_t, 3> indices{1, 2, 4};
-    auto from_indices = stlab::index_set_to_selection<mutable_selection>(indices);
+    auto from_indices = stlab::selection_from_indices<mutable_selection>(indices);
     CHECK_FALSE(from_indices.initial);
     CHECK(from_indices.boundaries == std::vector<std::size_t>{1, 3, 4, 5});
     std::array data{0, 1, 2, 3, 4};
     CHECK(stlab::selection_size(mutable_only, data) == 3);
-    stlab::selection_foreach(mutable_only, data, [](int& value) { value += 10; });
+    stlab::selection_for_each(mutable_only, data, [](int& value) { value += 10; });
     CHECK(data == std::array{10, 11, 2, 3, 14});
     std::array a{5, 1};
     std::array b{4, 2};
@@ -831,14 +911,14 @@ TEST_CASE("selected traversal preserves functor state and advances raw pointer o
     CHECK(true_end == yes.data() + 4);
     CHECK(std::vector<int>(no.data(), false_end) == std::vector<int>{0, 3, 6});
     CHECK(std::vector<int>(yes.data(), true_end) == std::vector<int>{1, 2, 4, 5});
-    auto proc = stlab::selection_foreach(s, values, accumulator{});
+    auto proc = stlab::selection_for_each(s, values, accumulator{});
     CHECK(proc.values == std::vector<int>{1, 2, 4, 5});
     CHECK(stlab::selection_size(s, values) == 4);
-    CHECK_FALSE(stlab::is_selected(s, 0u));
-    CHECK(stlab::is_selected(s, 1u));
-    CHECK_FALSE(stlab::is_selected(s, 3u));
-    CHECK(stlab::selection_find_boundary(s, 3u).second == 1);
-    CHECK(*stlab::selection_find_boundary(s, 3u).first == 3);
+    CHECK_FALSE(stlab::selection_contains(s, 0u));
+    CHECK(stlab::selection_contains(s, 1u));
+    CHECK_FALSE(stlab::selection_contains(s, 3u));
+    CHECK(stlab::selection_lower_bound(s, 3u).second == 1);
+    CHECK(*stlab::selection_lower_bound(s, 3u).first == 3);
 }
 
 TEST_CASE("empty and universal selections work on empty and nonempty ranges") {
@@ -849,9 +929,9 @@ TEST_CASE("empty and universal selections work on empty and nonempty ranges") {
     CHECK(stlab::selection_size(none, values) == 0);
     CHECK(stlab::selection_size(all, values) == 3);
     CHECK(stlab::selection_size(all, empty) == 0);
-    CHECK(stlab::selection_foreach(all, empty, accumulator{}).values.empty());
-    CHECK(stlab::is_selected(all, 100u));
-    CHECK(stlab::selection_find_boundary(all, 0u).first == all.end());
+    CHECK(stlab::selection_for_each(all, empty, accumulator{}).values.empty());
+    CHECK(stlab::selection_contains(all, 100u));
+    CHECK(stlab::selection_lower_bound(all, 0u).first == all.end());
     std::array<int, 3> output{};
     CHECK(stlab::selection_copy(none, values, output.data()) == output.data());
     CHECK(stlab::selection_copy(all, empty, output.data()) == output.data());
@@ -862,7 +942,7 @@ TEST_CASE("empty and universal selections work on empty and nonempty ranges") {
 TEST_CASE("selected traversal preserves the reference category of prvalue ranges") {
     selection<> s({1, 4});
     auto values = std::views::iota(0, 5);
-    auto result = stlab::selection_foreach(s, values, prvalue_accumulator{});
+    auto result = stlab::selection_for_each(s, values, prvalue_accumulator{});
     CHECK(result.total == 6);
     std::array<int, 5> output{};
     auto end = stlab::selection_copy(s, values, output.data());
@@ -885,7 +965,7 @@ TEST_CASE("offset traversals scan forward ranges linearly") {
     CHECK(stlab::selection_size(s, range) == n / 2);
     CHECK(increments <= 2 * n);
     increments = 0;
-    stlab::selection_foreach(s, range, accumulator{});
+    stlab::selection_for_each(s, range, accumulator{});
     CHECK(increments <= 2 * n);
     increments = 0;
     stlab::selection_partition_copy(s, range, output.data(), output.data() + n / 2);
@@ -921,7 +1001,7 @@ TEST_CASE("stable partitions preserve both subsequences at every pivot") {
                 for (std::size_t i = pivot; i != n; ++i)
                     if (!selected(s, i)) expected.push_back(static_cast<int>(i));
                 values = {0, 1, 2, 3, 4};
-                auto [first, last] = stlab::selection_stable_partition_about(s, values, pivot);
+                auto [first, last] = stlab::selection_gather(s, values, pivot);
                 CHECK(std::vector<int>(values.begin(), values.end()) == expected);
                 CHECK(std::distance(values.begin(), first) == first_selected);
                 CHECK(std::distance(values.begin(), last) == last_selected);
@@ -933,8 +1013,7 @@ TEST_CASE("stable partition handles empty ranges and iterator overload state") {
     selection<> s({0}, true);
     std::array<int, 0> empty{};
     CHECK(stlab::selection_stable_partition(s, empty) == empty.end());
-    CHECK(stlab::selection_stable_partition_about(s, empty, 0) ==
-          std::pair(empty.begin(), empty.end()));
+    CHECK(stlab::selection_gather(s, empty, 0) == std::pair(empty.begin(), empty.end()));
     std::array values{0, 1, 2, 3};
     std::array boundaries{1, 3};
     auto middle = stlab::selection_stable_partition(
@@ -965,35 +1044,32 @@ TEST_CASE("stable partition does not restart forward scans at the original range
 TEST_CASE("index conversions coalesce consecutive positions and honor initial state") {
     std::array indices{0u, 1u, 4u, 6u, 7u};
     std::vector<unsigned> boundaries;
-    auto out = stlab::index_set_to_selection(indices.begin(), indices.end(),
+    auto out = stlab::selection_from_indices(indices.begin(), indices.end(),
                                              std::back_inserter(boundaries));
     *out = 10;
     CHECK(boundaries == std::vector<unsigned>{0, 2, 4, 5, 6, 8, 10});
-    auto s = stlab::index_set_to_selection<selection<>>(indices);
+    auto s = stlab::selection_from_indices<selection<>>(indices);
     CHECK(s.boundaries == std::vector<std::size_t>{0, 2, 4, 5, 6, 8});
     std::array<unsigned, 8> result{};
-    auto end = stlab::selection_to_index_set(s, 8u, result.data());
+    auto end = stlab::selection_to_indices(s, 8u, result.data());
     CHECK(std::vector<unsigned>(result.data(), end) == std::vector<unsigned>{0, 1, 4, 6, 7});
     selection<> all(true);
-    end = stlab::selection_to_index_set(all, 3u, result.data());
+    end = stlab::selection_to_indices(all, 3u, result.data());
     CHECK(std::vector<unsigned>(result.data(), end) == std::vector<unsigned>{0, 1, 2});
-    auto [next, value] = stlab::find_sequence_end(indices.begin(), indices.end(), 0u);
-    CHECK(next == indices.begin() + 2);
-    CHECK(value == 2);
 }
 
 TEST_CASE("index conversion accepts move-only input iterators") {
     std::istringstream input{"1 2 4"};
     auto indices = std::ranges::istream_view<int>(input);
     std::vector<int> boundaries;
-    stlab::index_set_to_selection(indices.begin(), indices.end(), std::back_inserter(boundaries));
+    stlab::selection_from_indices(indices.begin(), indices.end(), std::back_inserter(boundaries));
     CHECK(boundaries == std::vector<int>{1, 3, 4, 5});
 }
 
 TEST_CASE("index conversion accepts proxy references") {
     const int indices[]{1, 2, 4};
     std::vector<int> boundaries;
-    stlab::index_set_to_selection(index_proxy_iterator{indices}, index_proxy_iterator{indices + 3},
+    stlab::selection_from_indices(index_proxy_iterator{indices}, index_proxy_iterator{indices + 3},
                                   std::back_inserter(boundaries));
     CHECK(boundaries == std::vector<int>{1, 3, 4, 5});
 }
@@ -1002,7 +1078,7 @@ TEST_CASE("sparse index conversion visits boundaries rather than unselected indi
     std::size_t work = 0;
     counted_boundary_selection selected{{128, 130, 512, 514}, &work};
     std::vector<std::size_t> output;
-    stlab::selection_to_index_set(selected, std::size_t{2048}, std::back_inserter(output));
+    stlab::selection_to_indices(selected, std::size_t{2048}, std::back_inserter(output));
     CHECK(output == std::vector<std::size_t>{128, 129, 512, 513});
     const auto total_work = work + output.size();
     const auto bound = 8 * (selected.boundaries.size() + output.size() + 1);
@@ -1012,7 +1088,7 @@ TEST_CASE("sparse index conversion visits boundaries rather than unselected indi
 
     auto convert = [](auto&& s, auto limit) {
         std::vector<std::size_t> indices;
-        stlab::selection_to_index_set(s, limit, std::back_inserter(indices));
+        stlab::selection_to_indices(s, limit, std::back_inserter(indices));
         return indices;
     };
     CHECK(convert(selection<>({2}), 5u) == std::vector<std::size_t>{2, 3, 4});
@@ -1031,12 +1107,12 @@ TEST_CASE("sparse index conversion visits boundaries rather than unselected indi
 TEST_CASE("boundary lookup accepts borrowed temporaries without restricting partition inputs") {
     std::array<std::size_t, 2> boundaries{1, 3};
     auto [found, count] =
-        stlab::selection_find_boundary(selection_test::borrowed_selection(boundaries), 2u);
+        stlab::selection_lower_bound(selection_test::borrowed_selection(boundaries), 2u);
     CHECK(*found == 3);
     CHECK(count == 1);
     const selection<> owned({1, 3});
-    CHECK(*stlab::selection_find_boundary(owned, 2u).first == 3);
+    CHECK(*stlab::selection_lower_bound(owned, 2u).first == 3);
     std::array values{0, 1, 2, 3};
-    auto [first, last] = stlab::selection_stable_partition_about(selection<>({1, 3}), values, 2);
+    auto [first, last] = stlab::selection_gather(selection<>({1, 3}), values, 2);
     CHECK(std::vector<int>(first, last) == std::vector<int>{1, 2});
 }

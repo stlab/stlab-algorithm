@@ -59,6 +59,13 @@ Use these names in the `stlab` namespace and include their individual headers:
 | ASL `sorted` | `strictly_sorted_until` in `sorted.hpp` |
 | Strict ASL `is_sorted` overloads | `is_strictly_sorted` in `sorted.hpp` |
 | ASL `size(selection, range)` | `selection_size` in `selection_algorithms.hpp` |
+| ASL `selection_operation` | `selection_combine(...).out` |
+| ASL `is_selected` | `selection_contains` |
+| ASL `selection_find_boundary` | `selection_lower_bound` |
+| ASL `selection_foreach` | `selection_for_each` |
+| ASL `selection_stable_partition_about` | `selection_gather` |
+| ASL `index_set_to_selection` | `selection_from_indices` |
+| ASL `selection_to_index_set` | `selection_to_indices` |
 | ASL `rotate`, with two boundary results | `rotate` in `rotate.hpp` |
 | ASL `max_adjacent_difference` | The same name in `numeric.hpp` |
 | STLab node reversal | The same names in `node_reverse.hpp` |
@@ -66,7 +73,19 @@ Use these names in the `stlab` namespace and include their individual headers:
 | Generic STLab tuple operations | The names described in the next section, in `tuple.hpp` |
 
 Other distinctive algorithms, including stable `min`, `max`, `median`, `gather`,
-balanced reduction, and boundary-selection operations, retain their names.
+balanced reduction, and the four named selection Boolean combinations, retain
+their names.
+
+For selection algorithms, replace explicit Boolean initial-state flags with
+`selection_state::unselected` or `selection_state::selected`. The state applies
+before the first boundary. Existing range types with Boolean `start_selected()`
+members remain supported. ASL adapters retain their legacy Boolean signatures.
+
+To replace `selection_operation_remainder`, combine the remaining first stream
+with an empty second stream and keep its fixed second state. Extract `.out`
+if the caller only needs the advanced output. The legacy consecutive-index
+helper `find_sequence_end` remains in ASL; use `selection_from_indices` for
+boundary construction rather than calling that helper directly.
 
 Preserve the following semantic distinctions:
 

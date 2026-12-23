@@ -38,6 +38,8 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Unless specified otherwise, operations use O(1) auxiliary storage and linear
 /// time in the number of input boundaries. Initial state describes the interval
 /// preceding every boundary, even when the first boundary is zero.
+/// Ordinary boundary ranges use an explicit selection_state, defaulting to unselected.
+/// When start_selected() is provided, that observed state takes precedence.
 ///
 /// Shared example: boundaries {1, 3, 4}, initially false, select offsets 1, 2,
 /// and all offsets >= 4. In a five-element range {a,b,c,d,e}, copying yields
@@ -90,6 +92,11 @@ struct selection_combine_result {
 };
 
 namespace selection_detail {
+
+/// A forward range of integer offsets, with or without an associated initial state.
+template <class R>
+concept offset_boundaries =
+    std::ranges::forward_range<R> && selection_index<std::ranges::range_value_t<R>>;
 
 /// Converts Boolean membership to an explicit selection state.
 constexpr selection_state state(bool selected) {
@@ -523,11 +530,14 @@ auto combine(X&& x, Y&& y, P pred, C comp) {
 
 /// Invokes proc(value, selected) in range order in O(N+B) time with constant auxiliary space.
 /// Boundaries are strictly increasing offsets in [0,N], where N is the range length.
-template <offset_selection S, std::ranges::input_range R, class P>
-void visit(S&& selection, R&& range, P& proc) {
+template <selection_detail::offset_boundaries S, std::ranges::input_range R, class P>
+void visit(S&& selection,
+           R&& range,
+           P& proc,
+           selection_state initial = selection_state::unselected) {
     auto boundary = std::ranges::begin(selection);
     const auto boundary_last = std::ranges::end(selection);
-    bool inside = selection.start_selected();
+    bool inside = selection_detail::initial_state(selection, initial) == selection_state::selected;
     std::ranges::range_difference_t<R> index = 0;
     for (auto&& value : range) {
         if (boundary != boundary_last && std::cmp_equal(*boundary, index)) {
@@ -567,6 +577,17 @@ I partition(S boundaries,
 }
 
 } // namespace selection_detail
+
+/// Returns an independent left-type result of a Boolean combination.
+/// The shared ordering/example applies; O(B1+B2) operations and result storage.
+template <selection_result X, selection_range Y, class P, class C = std::less<>>
+    requires std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<X>,
+                                    std::ranges::range_reference_t<Y>>
+auto selection_combine(X&& x, Y&& y, P pred, C comp = {}) {
+    return selection_detail::combine(x, y, std::move(pred), std::move(comp));
+}
 
 /// Returns an independent left-type union with the union's initial state.
 /// Shared ordering/example applies; O(B1+B2) time and result storage.
@@ -698,13 +719,15 @@ O selection_symmetric_difference(X&& x,
 /// Returns the number of selected elements; see the shared example.
 /// Boundaries are strictly increasing offsets in [0,N]. Takes O(N+B) time, or O(B) for a sized
 /// input range, where N is the input length and B is the number of boundaries.
-template <offset_selection S, std::ranges::input_range R>
-auto selection_size(S&& selection, R&& range) -> std::ranges::range_difference_t<R> {
+template <selection_detail::offset_boundaries S, std::ranges::input_range R>
+auto selection_size(S&& selection, R&& range, selection_state initial = selection_state::unselected)
+    -> std::ranges::range_difference_t<R> {
     std::ranges::range_difference_t<R> result = 0;
     if constexpr (std::ranges::sized_range<R>) {
         using difference_type = std::ranges::range_difference_t<R>;
         difference_type previous = 0;
-        bool inside = selection.start_selected();
+        bool inside =
+            selection_detail::initial_state(selection, initial) == selection_state::selected;
         for (auto&& boundary : selection) {
             auto position = static_cast<difference_type>(boundary);
             if (inside) result += position - previous;
@@ -714,7 +737,7 @@ auto selection_size(S&& selection, R&& range) -> std::ranges::range_difference_t
         if (inside) result += static_cast<difference_type>(std::ranges::size(range)) - previous;
     } else {
         auto count = [&](auto&&, bool inside) { result += inside; };
-        selection_detail::visit(selection, range, count);
+        selection_detail::visit(selection, range, count, initial);
     }
     return result;
 }
@@ -959,38 +982,19 @@ auto selection_measure(R&& range,
                                     selection_detail::initial_state(range, initial));
 }
 
-/// Returns the selected state at index, with a boundary toggling at index itself.
-/// Shared ordering/example applies; O(B) increments, O(log(B+1)) comparisons for sized ranges.
-template <selection_range S, class Index, class C = std::less<>>
-    requires std::strict_weak_order<C&, Index, std::ranges::range_reference_t<S>>
-bool is_selected(S&& selection, const Index& index, C comp = {}) {
-    auto first = std::ranges::begin(selection);
-    auto count = std::ranges::distance(selection);
-    bool inside = selection.start_selected();
-    while (count != 0) {
-        auto half = count / 2;
-        auto middle = std::ranges::next(first, half);
-        if (!std::invoke(comp, index, *middle)) {
-            first = ++middle;
-            count -= half + 1;
-            if ((half + 1) % 2 != 0) inside = !inside;
-        } else {
-            count = half;
-        }
-    }
-    return inside;
-}
-
 /// Copies selected elements in range order and returns advanced output; see the shared example.
 /// Boundaries are strictly increasing offsets in [0,N]; output does not overwrite unread input.
 /// Takes O(N+B) time and O(K) assignments for K selected elements.
-template <offset_selection S, std::ranges::input_range R, class O>
+template <selection_detail::offset_boundaries S, std::ranges::input_range R, class O>
     requires std::indirectly_copyable<std::ranges::iterator_t<R>, O>
-O selection_copy(S&& selection, R&& range, O output) {
+O selection_copy(S&& selection,
+                 R&& range,
+                 O output,
+                 selection_state initial = selection_state::unselected) {
     auto copy = [&](auto&& value, bool inside) {
         if (inside) *output++ = std::forward<decltype(value)>(value);
     };
-    selection_detail::visit(selection, range, copy);
+    selection_detail::visit(selection, range, copy, initial);
     return output;
 }
 
@@ -998,55 +1002,38 @@ O selection_copy(S&& selection, R&& range, O output) {
 ///
 /// Boundaries are strictly increasing offsets in [0,N]; output ranges do not overlap
 /// each other or unread input. Takes O(N+B) time and N assignments. See the shared example.
-template <offset_selection S, std::ranges::input_range R, class O1, class O2>
+template <selection_detail::offset_boundaries S, std::ranges::input_range R, class O1, class O2>
     requires std::indirectly_copyable<std::ranges::iterator_t<R>, O1> &&
              std::indirectly_copyable<std::ranges::iterator_t<R>, O2>
 std::pair<O1, O2> selection_partition_copy(S&& selection,
                                            R&& range,
                                            O1 false_output,
-                                           O2 true_output) {
+                                           O2 true_output,
+                                           selection_state initial = selection_state::unselected) {
     auto copy = [&](auto&& value, bool inside) {
         if (inside)
             *true_output++ = std::forward<decltype(value)>(value);
         else
             *false_output++ = std::forward<decltype(value)>(value);
     };
-    selection_detail::visit(selection, range, copy);
+    selection_detail::visit(selection, range, copy, initial);
     return {std::move(false_output), std::move(true_output)};
 }
 
 /// Applies proc to selected elements in order and returns its resulting state.
 /// Boundaries are strictly increasing offsets in [0,N]. Takes O(N+B) time plus K calls
 /// for K selected elements, without copying proc during traversal. See the shared example.
-template <offset_selection S, std::ranges::input_range R, class P>
+template <selection_detail::offset_boundaries S, std::ranges::input_range R, class P>
     requires std::invocable<P&, std::ranges::range_reference_t<R>>
-P selection_foreach(S&& selection, R&& range, P proc) {
+P selection_for_each(S&& selection,
+                     R&& range,
+                     P proc,
+                     selection_state initial = selection_state::unselected) {
     auto apply = [&](auto&& value, bool inside) {
         if (inside) std::invoke(proc, std::forward<decltype(value)>(value));
     };
-    selection_detail::visit(selection, range, apply);
+    selection_detail::visit(selection, range, apply, initial);
     return proc;
-}
-
-/// Returns the first boundary not less than position and the number preceding it.
-/// The returned iterator borrows the selection's boundary storage.
-/// Shared ordering/example applies; O(B) time, or O(log(B+1)) comparisons/increments
-/// for sized random-access ranges.
-template <selection_range S, class Position, class C = std::less<>>
-    requires std::ranges::borrowed_range<S> &&
-             std::strict_weak_order<C&, std::ranges::range_reference_t<S>, Position>
-auto selection_find_boundary(S&& selection, const Position& position, C comp = {}) {
-    auto first = std::ranges::begin(selection);
-    if constexpr (std::ranges::random_access_range<S> && std::ranges::sized_range<S>) {
-        auto bound = std::ranges::lower_bound(selection, position, std::move(comp));
-        return std::pair(bound, bound - first);
-    } else {
-        std::ranges::range_difference_t<S> count = 0;
-        const auto last = std::ranges::end(selection);
-        for (; first != last && std::invoke(comp, *first, position); ++first)
-            ++count;
-        return std::pair(first, count);
-    }
 }
 
 /// Stable-partitions [range_first,range_last) unselected-first and returns the split.
@@ -1071,36 +1058,41 @@ I selection_stable_partition(S selection_first,
 /// Stable-partitions unselected-first and returns the split; see the shared example.
 /// Boundaries are strictly increasing offsets in [0,N]. Takes O(N log(B+2)) moves,
 /// O((N+B) log(B+2)) increments and O(log(B+2)) stack space, with no dynamic storage.
-template <offset_selection S, std::ranges::forward_range R>
+template <selection_detail::offset_boundaries S, std::ranges::forward_range R>
     requires std::permutable<std::ranges::iterator_t<R>> && std::ranges::borrowed_range<R>
-auto selection_stable_partition(S&& selection, R&& range) -> std::ranges::iterator_t<R> {
+auto selection_stable_partition(S&& selection,
+                                R&& range,
+                                selection_state initial = selection_state::unselected)
+    -> std::ranges::iterator_t<R> {
     auto first = std::ranges::begin(range);
     auto last = std::ranges::next(first, std::ranges::end(range));
     return selection_detail::partition(
         std::ranges::begin(selection), std::ranges::distance(selection), first, last,
-        std::ranges::range_difference_t<R>{0}, bool(selection.start_selected()), false);
+        std::ranges::range_difference_t<R>{0},
+        selection_detail::initial_state(selection, initial) == selection_state::selected, false);
 }
 
 /// Moves selected elements into one stable interval adjoining the original pivot.
 ///
 /// Unselected elements originally before/after pivot remain before/after that interval.
 /// Returns its [first,last) iterators. Boundaries are strictly increasing offsets in
-/// [0,N], and pivot is in [0,N]. prior_boundary_count supplies additional toggles before
-/// the selection's initial state (normally zero). Takes O(N log(B+2)) moves,
+/// [0,N], and pivot is in [0,N]. Observes start_selected() when provided;
+/// otherwise initial applies. Takes O(N log(B+2)) moves,
 /// O((N+B) log(B+2)) increments and O(log(B+2)) stack space without dynamic storage.
 /// See the shared example.
-template <offset_selection S, std::ranges::forward_range R>
+template <selection_detail::offset_boundaries S, std::ranges::forward_range R>
     requires std::permutable<std::ranges::iterator_t<R>> && std::ranges::borrowed_range<R>
-auto selection_stable_partition_about(S&& selection,
-                                      R&& range,
-                                      std::size_t pivot,
-                                      std::size_t prior_boundary_count = 0)
+auto selection_gather(S&& selection,
+                      R&& range,
+                      std::size_t pivot,
+                      selection_state initial = selection_state::unselected)
     -> std::pair<std::ranges::iterator_t<R>, std::ranges::iterator_t<R>> {
-    auto [split, count] = stlab::selection_find_boundary(selection, pivot);
+    auto [split, count] = stlab::selection_lower_bound(selection, pivot);
     auto first = std::ranges::begin(range);
     auto middle = std::ranges::next(first, static_cast<std::ranges::range_difference_t<R>>(pivot));
     auto last = std::ranges::next(middle, std::ranges::end(range));
-    const bool inside = bool(selection.start_selected()) != (prior_boundary_count % 2 != 0);
+    const bool inside =
+        selection_detail::initial_state(selection, initial) == selection_state::selected;
     auto left = selection_detail::partition(std::ranges::begin(selection), count, first, middle,
                                             std::ranges::range_difference_t<R>{0}, inside, false);
     auto right = selection_detail::partition(
@@ -1109,42 +1101,98 @@ auto selection_stable_partition_about(S&& selection,
     return {left, right};
 }
 
-/// Returns the end of the consecutive run starting at n and the first missing value.
-/// Input is strictly increasing and incrementing its values does not overflow.
-/// Takes O(K) increments for a K-element run. Example: {1,2,4}, n=1 yields {at 4,3}.
-template <std::input_iterator I, std::sentinel_for<I> S, selection_index N>
-    requires selection_index<std::iter_value_t<I>> &&
-             std::equality_comparable_with<std::iter_value_t<I>, N>
-std::pair<I, N> find_sequence_end(I first, S last, N n) {
-    for (; first != last && *first == n; ++first)
-        ++n;
-    return {std::move(first), n};
-}
-
-/// Appends initially-unselected boundaries for sorted distinct nonnegative indices.
-/// Each index's successor is representable; output does not overwrite unread input.
-/// Takes O(N) time and returns advanced output. Example: {1,2,4} produces {1,3,4,5}.
-template <std::input_iterator I, std::sentinel_for<I> S, class O>
-    requires selection_index<std::iter_value_t<I>> && std::indirectly_copyable<I, O>
-O index_set_to_selection(I first, S last, O output) {
+/// Appends initially-unselected boundaries coalescing sorted distinct discrete values.
+///
+/// next(value) strictly succeeds value under comp and does not pass a following input value.
+/// Output does not overwrite unread input. Uses ordering equivalence, not equality.
+/// Takes O(N) comparisons, successor calls, increments, and coordinate copies.
+/// Example: values {"ab","abc"} with successors "abc","ac" produce {"ab","ac"}.
+template <std::input_iterator I, std::sentinel_for<I> S, class O, class Next, class C = std::less<>>
+    requires std::movable<std::iter_value_t<I>> &&
+             std::constructible_from<std::iter_value_t<I>, std::iter_reference_t<I>> &&
+             std::indirectly_copyable<I, O> && std::indirectly_writable<O, std::iter_value_t<I>> &&
+             std::regular_invocable<Next&, const std::iter_value_t<I>&> &&
+             std::convertible_to<std::invoke_result_t<Next&, const std::iter_value_t<I>&>,
+                                 std::iter_value_t<I>> &&
+             std::strict_weak_order<C&, const std::iter_value_t<I>&, std::iter_reference_t<I>>
+O selection_from_values(I first, S last, O output, Next next, C comp = {}) {
     while (first != last) {
-        std::iter_value_t<I> n(*first);
-        *output++ = n;
+        using value_type = std::iter_value_t<I>;
+        value_type value(*first);
+        value_type end = std::invoke(next, std::as_const(value));
+        *output = value;
+        ++output;
         ++first;
-        auto run = stlab::find_sequence_end(std::move(first), last, ++n);
-        first = std::move(run.first);
-        *output++ = run.second;
+        while (first != last && !std::invoke(comp, end, *first) &&
+               !std::invoke(comp, *first, end)) {
+            value = value_type(*first);
+            end = std::invoke(next, std::as_const(value));
+            ++first;
+        }
+        *output = end;
+        ++output;
     }
     return output;
 }
 
+/// Coalesces values from a range; the iterator construction contract and example apply.
+template <std::ranges::input_range R, class O, class Next, class C = std::less<>>
+    requires requires(R& range, O output, Next next, C comp) {
+        stlab::selection_from_values(std::ranges::begin(range), std::ranges::end(range),
+                                     std::move(output), std::move(next), std::move(comp));
+    }
+O selection_from_values(R&& range, O output, Next next, C comp = {}) {
+    return stlab::selection_from_values(std::ranges::begin(range), std::ranges::end(range),
+                                        std::move(output), std::move(next), std::move(comp));
+}
+
+/// Appends boundaries for sorted distinct nonnegative integer indices.
+///
+/// Each successor is representable; output does not overwrite unread input.
+/// Takes O(N) operations. Example: {1,2,4} produces {1,3,4,5}, initially unselected.
+template <std::input_iterator I, std::sentinel_for<I> S, class O>
+    requires selection_index<std::iter_value_t<I>> && std::indirectly_copyable<I, O> &&
+             std::indirectly_writable<O, std::iter_value_t<I>>
+O selection_from_indices(I first, S last, O output) {
+    return stlab::selection_from_values(
+        std::move(first), last, std::move(output),
+        [](std::iter_value_t<I> value) -> std::iter_value_t<I> { return ++value; });
+}
+
+/// Constructs integer boundaries using successor +1; selection_from_indices's contract applies.
+template <std::input_iterator I, std::sentinel_for<I> S, class O>
+    requires selection_index<std::iter_value_t<I>> && std::indirectly_copyable<I, O> &&
+             std::indirectly_writable<O, std::iter_value_t<I>>
+O selection_from_values(I first, S last, O output) {
+    return stlab::selection_from_indices(std::move(first), last, std::move(output));
+}
+
+/// Appends boundaries for an index range; the iterator contract and example apply.
+template <std::ranges::input_range R, class O>
+    requires selection_index<std::ranges::range_value_t<R>> &&
+             std::indirectly_copyable<std::ranges::iterator_t<R>, O> &&
+             std::indirectly_writable<O, std::ranges::range_value_t<R>>
+O selection_from_indices(R&& range, O output) {
+    return stlab::selection_from_indices(std::ranges::begin(range), std::ranges::end(range),
+                                         std::move(output));
+}
+
+/// Constructs integer boundaries from a range; selection_from_indices's contract applies.
+template <std::ranges::input_range R, class O>
+    requires selection_index<std::ranges::range_value_t<R>> &&
+             std::indirectly_copyable<std::ranges::iterator_t<R>, O> &&
+             std::indirectly_writable<O, std::ranges::range_value_t<R>>
+O selection_from_values(R&& range, O output) {
+    return stlab::selection_from_indices(range, std::move(output));
+}
+
 /// Returns an independent, initially-unselected selection for an index set.
-/// index_set_to_selection's preconditions/example apply; O(N) time and result storage.
+/// selection_from_indices's preconditions/example apply; O(N) time and result storage.
 template <class Selection, std::ranges::input_range R>
     requires selection_result<Selection> && selection_index<std::ranges::range_value_t<R>>
-Selection index_set_to_selection(R&& indices) {
+Selection selection_from_indices(R&& indices) {
     Selection result(false);
-    stlab::index_set_to_selection(std::ranges::begin(indices), std::ranges::end(indices),
+    stlab::selection_from_indices(std::ranges::begin(indices), std::ranges::end(indices),
                                   selection_detail::append_iterator(result));
     return result;
 }
@@ -1153,29 +1201,50 @@ Selection index_set_to_selection(R&& indices) {
 /// Boundaries are strictly increasing nonnegative offsets; output does not overwrite them.
 /// Takes O(B+K) time for B visited boundaries and K emitted indices, using constant
 /// auxiliary space. Example: {1,3}, initially false, max_index=4 yields {1,2}.
-template <offset_selection S, selection_index N, class O>
-    requires std::weakly_incrementable<O> && std::indirectly_writable<O, N>
-O selection_to_index_set(S&& selection, N max_index, O output) {
-    auto boundary = std::ranges::begin(selection);
-    const auto last = std::ranges::end(selection);
-    bool inside = selection.start_selected();
+template <std::input_iterator I, std::sentinel_for<I> S, selection_index N, class O>
+    requires selection_index<std::iter_value_t<I>> && std::weakly_incrementable<O> &&
+             std::indirectly_writable<O, N>
+O selection_to_indices(I boundary,
+                       S last,
+                       N max_index,
+                       O output,
+                       selection_state initial = selection_state::unselected) {
+    bool inside = initial == selection_state::selected;
     N index = 0;
     while (boundary != last) {
         const auto next_boundary = *boundary;
         if (!std::cmp_less(next_boundary, max_index)) break;
         const auto stop = static_cast<N>(next_boundary);
         if (inside)
-            for (; index < stop; ++index)
-                *output++ = index;
+            for (; index < stop; ++index) {
+                *output = index;
+                ++output;
+            }
         else
             index = stop;
         inside = !inside;
         ++boundary;
     }
     if (inside)
-        for (; index < max_index; ++index)
-            *output++ = index;
+        for (; index < max_index; ++index) {
+            *output = index;
+            ++output;
+        }
     return output;
+}
+
+/// Appends indices from a boundary range, observing start_selected() when provided.
+/// Otherwise initial applies. The iterator enumeration contract and example apply.
+template <std::ranges::input_range R, selection_index N, class O>
+    requires selection_index<std::ranges::range_value_t<R>> && std::weakly_incrementable<O> &&
+             std::indirectly_writable<O, N>
+O selection_to_indices(R&& range,
+                       N max_index,
+                       O output,
+                       selection_state initial = selection_state::unselected) {
+    return stlab::selection_to_indices(std::ranges::begin(range), std::ranges::end(range),
+                                       max_index, std::move(output),
+                                       selection_detail::initial_state(range, initial));
 }
 
 /** @} */
