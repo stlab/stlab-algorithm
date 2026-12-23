@@ -28,7 +28,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Random-access containers compact values; other containers erase individual nodes,
 /// preserving references to retained elements.
 /// - Precondition: The iterator range belongs to `container`; node erasure invalidates only
-///   the erased position, and range erasure is supported for random-access containers.
+///   the erased position.
 /// - Complexity: One predicate invocation per input element. Random-access containers perform
 ///   linear element moves and one range erasure; other containers perform one single-position
 ///   erasure per match. Erasure costs follow the container; auxiliary space is constant.
@@ -38,7 +38,12 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// // a is {1, 3}.
 /// @endcode
 template <std::ranges::forward_range C, class P>
-    requires std::indirect_unary_predicate<P, std::ranges::iterator_t<C>>
+    requires std::indirect_unary_predicate<P, std::ranges::iterator_t<C>> &&
+             ((std::ranges::random_access_range<C> && std::permutable<std::ranges::iterator_t<C>> &&
+               requires(C& c, std::ranges::iterator_t<C> i) { c.erase(i, i); }) ||
+              (!(std::ranges::random_access_range<C> &&
+                 std::permutable<std::ranges::iterator_t<C>>) &&
+               requires(C& c, std::ranges::iterator_t<C> i) { c.erase(i); }))
 void erase_if(C& container,
               std::ranges::iterator_t<C> first,
               std::ranges::iterator_t<C> last,

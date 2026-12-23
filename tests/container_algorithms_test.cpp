@@ -5,8 +5,22 @@
 #include <stlab/algorithm/erase.hpp>
 #include <stlab/algorithm/sort.hpp>
 
+#include <forward_list>
 #include <list>
+#include <set>
+#include <span>
 #include <vector>
+
+template <class C>
+concept erasable_range = requires(C& container) {
+    stlab::erase_if(container, container.begin(), container.end(), [](int) { return true; });
+};
+
+static_assert(erasable_range<std::vector<int>>);
+static_assert(erasable_range<std::list<int>>);
+static_assert(erasable_range<std::set<int>>);
+static_assert(!erasable_range<std::forward_list<int>>);
+static_assert(!erasable_range<std::span<int>>);
 
 TEST_CASE("append returns the first inserted position") {
     std::vector<int> values{1};

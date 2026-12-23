@@ -17,9 +17,12 @@ endif()
 # Expand relative path. This is important if the provided path contains a tilde (~)
 get_filename_component(CPM_DOWNLOAD_LOCATION ${CPM_DOWNLOAD_LOCATION} ABSOLUTE)
 
+# CPM 0.43.2 has no download deadlines: https://github.com/cpm-cmake/CPM.cmake/issues/722.
+# Remove these limits when the upstream bootstrap bounds stalled downloads.
 file(DOWNLOAD
      https://github.com/cpm-cmake/CPM.cmake/releases/download/v${CPM_DOWNLOAD_VERSION}/CPM.cmake
      ${CPM_DOWNLOAD_LOCATION} EXPECTED_HASH SHA256=${CPM_HASH_SUM}
+     TIMEOUT 120 INACTIVITY_TIMEOUT 30
 )
 
 include(${CPM_DOWNLOAD_LOCATION})

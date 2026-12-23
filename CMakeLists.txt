@@ -8,6 +8,17 @@ cpp_library_enable_dependency_tracking()
 project(stlab-algorithm LANGUAGES CXX)
 include(CTest)
 
+if((NOT DEFINED CPP_LIBRARY_VERSION_stlab-algorithm OR
+    "${CPP_LIBRARY_VERSION_stlab-algorithm}" STREQUAL "") AND
+   NOT (PROJECT_IS_TOP_LEVEL AND DEFINED CPP_LIBRARY_VERSION AND
+        NOT "${CPP_LIBRARY_VERSION}" STREQUAL ""))
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/cmake/git-archive-version.txt" archive_version)
+    string(STRIP "${archive_version}" archive_version)
+    if(archive_version MATCHES "^v?([0-9]+\\.[0-9]+\\.[0-9]+.*)$")
+        set(CPP_LIBRARY_VERSION_stlab-algorithm "${CMAKE_MATCH_1}")
+    endif()
+endif()
+
 cpp_library_setup(
     DESCRIPTION "Generic C++20 algorithms and iterator utilities."
     NAMESPACE stlab
@@ -59,6 +70,19 @@ cpp_library_setup(
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     target_compile_definitions(algorithm_families_test PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+    if(GIT_EXECUTABLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+        add_test(
+            NAME source_archive_version_test
+            COMMAND "${CMAKE_COMMAND}"
+                "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+                "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}"
+                "-DCPP_LIBRARY_SOURCE=${cpp-library_SOURCE_DIR}"
+                "-DCPM_FILE=${CPM_DOWNLOAD_LOCATION}"
+                "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                "-DGENERATOR=${CMAKE_GENERATOR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/source_archive_version_test.cmake"
+        )
+    endif()
 endif()
 
 configure_file(
