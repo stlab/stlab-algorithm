@@ -245,7 +245,7 @@ TEST_CASE("interval queries do not require coordinate equality") {
 
 TEST_CASE("selection combine states resume streams with a move-only output") {
     struct output_iterator {
-        using difference_type = std::ptrdiff_t;
+        using difference_type [[maybe_unused]] = std::ptrdiff_t;
         int* current;
         explicit output_iterator(int* p) : current(p) {}
         output_iterator(output_iterator&&) = default;
