@@ -16,9 +16,13 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_nonmutating_algorithms
+ *  @{
+ */
+
 /// Calls f with each iterator in input order, exactly n times.
 ///
-/// F does not invalidate the current or unvisited positions.
+/// F does not change the iterator or invalidate the current or unvisited positions.
 /// Example: `for_each_position(values, [](auto i) { *i *= 2; })`.
 template <std::input_or_output_iterator I, std::sentinel_for<I> S, class F>
     requires std::invocable<F&, I&>
@@ -36,6 +40,8 @@ template <std::ranges::range R, class F>
 constexpr void for_each_position(R&& range, F f) {
     stlab::for_each_position(std::ranges::begin(range), std::ranges::end(range), std::move(f));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

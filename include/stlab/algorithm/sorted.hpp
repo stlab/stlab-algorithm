@@ -16,6 +16,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Returns the second position of the first nonincreasing adjacent pair, or the end.
 ///
 /// Comp is a strict weak ordering after proj; adjacent equivalence fails strictness.
@@ -26,8 +30,9 @@ template <std::forward_iterator I,
           class P = std::identity>
     requires std::indirect_strict_weak_order<C, std::projected<I, P>>
 constexpr I strictly_sorted_until(I first, S last, C comp = {}, P proj = {}) {
-    auto result = std::ranges::adjacent_find(first, last, [&](const auto& a, const auto& b) {
-        return !std::invoke(comp, std::invoke(proj, a), std::invoke(proj, b));
+    auto result = std::ranges::adjacent_find(first, last, [&](auto&& a, auto&& b) {
+        return !std::invoke(comp, std::invoke(proj, std::forward<decltype(a)>(a)),
+                            std::invoke(proj, std::forward<decltype(b)>(b)));
     });
     if (result != last) ++result;
     return result;
@@ -66,6 +71,8 @@ constexpr bool is_strictly_sorted(R&& range, C comp = {}, P proj = {}) {
     return stlab::is_strictly_sorted(std::ranges::begin(range), std::ranges::end(range),
                                      std::move(comp), std::move(proj));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

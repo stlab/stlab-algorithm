@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Borrows the smaller lvalue, choosing the first equivalent argument.
 ///
 /// Comp is a strict weak ordering. Example: `min(a, b) = 0` changes the selected argument.
@@ -32,6 +36,8 @@ template <class T, class C = std::less<>>
 constexpr T&(max)(T & a, T& b, C comp = {}) {
     return stlab::select_1_2(a, b, std::move(comp));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

@@ -23,7 +23,8 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
-/** @defgroup stlab_algorithm_node_reverse node reverse
+/** @defgroup stlab_algorithm_node_reverse Node reversal
+ *  @ingroup stlab_mutating_algorithms
  *  @brief Reverse algorithms for intrusive forward sequences.
  *
  *  For node iterators with links `a -> b -> c -> end`:
@@ -37,12 +38,15 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
  *  Range overloads accept objects with `std::begin` and `std::end` returning the same
  *  node iterator type, including `std::ranges::subrange`. They change links, not the
  *  range object's stored bounds; use the returned iterator as the new beginning.
- *  @{
  */
 
 /**************************************************************************************************/
 
 namespace unsafe {
+
+/** @addtogroup stlab_algorithm_node_reverse
+ *  @{
+ */
 
 /**************************************************************************************************/
 
@@ -113,11 +117,11 @@ inline auto reverse_nodes(R& range) -> decltype(std::begin(range)) {
 
 /**************************************************************************************************/
 
+/** @} */
+
 } // namespace unsafe
 
 /**************************************************************************************************/
-
-/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

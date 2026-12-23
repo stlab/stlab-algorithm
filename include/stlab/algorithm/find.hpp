@@ -17,6 +17,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_nonmutating_algorithms
+ *  @{
+ */
+
 /// Returns the first element unequal to value, or the end iterator, in O(n) comparisons.
 ///
 /// Example: `find_not(values, 0)` skips an initial run of zeros.
@@ -25,8 +29,8 @@ template <std::input_iterator I, std::sentinel_for<I> S, class T>
         { *i == value } -> std::convertible_to<bool>;
     }
 constexpr I find_not(I first, S last, const T& value) {
-    return std::ranges::find_if_not(std::move(first), last,
-                                    [&](const auto& x) { return x == value; });
+    return std::ranges::find_if_not(
+        std::move(first), last, [&](auto&& x) { return std::forward<decltype(x)>(x) == value; });
 }
 
 /// Returns a position borrowed from range; uses the iterator overload's linear contract.
@@ -70,7 +74,8 @@ template <std::forward_iterator I, std::sentinel_for<I> S, class T>
         { *i == value } -> std::convertible_to<bool>;
     }
 constexpr std::pair<I, I> find_range(I first, S last, const T& value) {
-    return stlab::find_range_if(first, last, [&](const auto& x) { return x == value; });
+    return stlab::find_range_if(first, last,
+                                [&](auto&& x) { return std::forward<decltype(x)>(x) == value; });
 }
 
 /// Returns an equal run borrowed from range; uses the iterator overload's linear contract.
@@ -84,6 +89,8 @@ template <std::ranges::forward_range R, class T>
 constexpr auto find_range(R&& range, const T& value) {
     return stlab::find_range(std::ranges::begin(range), std::ranges::end(range), value);
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

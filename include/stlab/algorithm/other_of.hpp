@@ -14,6 +14,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_nonmutating_algorithms
+ *  @{
+ */
+
 /// Returns the other member of a pair, borrowing that member from pair.
 ///
 /// Pred is an equivalence relation and x matches at least one member. If both
@@ -27,6 +31,8 @@ template <class P, class T, class C = std::equal_to<>>
 constexpr decltype(auto) other_of(P& pair, const T& x, C pred = {}) {
     return (std::invoke(pred, pair.first, x) ? pair.second : pair.first);
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

@@ -13,6 +13,7 @@
 #include <numeric>
 #include <ranges>
 #include <span>
+#include <sstream>
 #include <vector>
 
 namespace selection_test {
@@ -57,6 +58,61 @@ struct selection {
     void push_back(std::size_t value) { boundaries.push_back(value); }
 };
 
+static_assert(stlab::selection_range<selection<>>);
+static_assert(!stlab::selection_range<std::vector<std::size_t>>);
+static_assert(stlab::offset_selection<selection<>>);
+static_assert(!stlab::offset_selection<std::vector<std::size_t>>);
+static_assert(stlab::offset_selection<selection<std::vector<signed char>>>);
+static_assert(stlab::offset_selection<selection<std::vector<unsigned char>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<bool>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<char>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<wchar_t>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<char8_t>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<char16_t>>>);
+static_assert(!stlab::offset_selection<selection<std::vector<char32_t>>>);
+static_assert(stlab::selection_result<selection<>>);
+static_assert(!stlab::selection_result<selection_test::borrowed_selection>);
+
+template <class T>
+concept index_set_conversion_callable = requires(T* first, std::vector<int>& output) {
+    stlab::index_set_to_selection(first, first, std::back_inserter(output));
+};
+
+template <class T>
+concept index_set_range_conversion_callable =
+    requires(std::vector<T>& indices) { stlab::index_set_to_selection<selection<>>(indices); };
+
+template <class T>
+concept sequence_end_callable =
+    requires(int* first, T index) { stlab::find_sequence_end(first, first, index); };
+
+template <class T>
+concept selection_to_index_set_callable =
+    requires(selection<>& s, T limit, std::vector<int>& output) {
+        stlab::selection_to_index_set(s, limit, std::back_inserter(output));
+    };
+
+template <class T>
+concept stable_partition_callable = requires(T* boundaries, int* values) {
+    stlab::selection_stable_partition(boundaries, boundaries, values, values, values);
+};
+
+static_assert(index_set_conversion_callable<int>);
+static_assert(!index_set_conversion_callable<bool>);
+static_assert(!index_set_conversion_callable<char>);
+static_assert(index_set_range_conversion_callable<int>);
+static_assert(!index_set_range_conversion_callable<bool>);
+static_assert(!index_set_range_conversion_callable<char>);
+static_assert(sequence_end_callable<int>);
+static_assert(!sequence_end_callable<bool>);
+static_assert(!sequence_end_callable<char>);
+static_assert(selection_to_index_set_callable<int>);
+static_assert(!selection_to_index_set_callable<bool>);
+static_assert(!selection_to_index_set_callable<char>);
+static_assert(stable_partition_callable<int>);
+static_assert(!stable_partition_callable<bool>);
+static_assert(!stable_partition_callable<char>);
+
 /// Whether boundary lookup can safely accept the supplied selection category.
 template <class S>
 concept boundary_lookup_callable =
@@ -69,9 +125,8 @@ static_assert(boundary_lookup_callable<const selection_test::borrowed_selection>
 static_assert(!boundary_lookup_callable<selection<>>);
 static_assert(!boundary_lookup_callable<const selection<>>);
 
-/// An owning selection intentionally without const iteration.
+/// An owning selection without const iteration or a value_type member.
 struct mutable_selection {
-    using value_type = std::size_t;
     std::vector<std::size_t> boundaries;
     bool initial;
     /// Creates an empty boundary stream with the supplied initial state.
@@ -83,8 +138,35 @@ struct mutable_selection {
     /// Returns the state preceding every boundary.
     bool start_selected() { return initial; }
     /// Appends a boundary in amortized constant time.
-    void push_back(std::size_t value) { boundaries.push_back(value); }
+    void push_back(std::size_t& value) { boundaries.push_back(value); }
 };
+
+static_assert(stlab::selection_result<mutable_selection>);
+
+struct index_proxy {
+    const int* value;
+    operator int() const { return *value; }
+};
+
+struct index_proxy_iterator {
+    using value_type = int;
+    using difference_type = std::ptrdiff_t;
+    const int* value;
+    index_proxy operator*() const { return {value}; }
+    index_proxy_iterator& operator++() {
+        ++value;
+        return *this;
+    }
+    void operator++(int) { ++*this; }
+    friend bool operator==(index_proxy_iterator left, index_proxy_iterator right) {
+        return left.value == right.value;
+    }
+    friend bool operator!=(index_proxy_iterator left, index_proxy_iterator right) {
+        return left.value != right.value;
+    }
+};
+
+static_assert(std::input_iterator<index_proxy_iterator>);
 
 namespace legacy_selection {
 
@@ -295,6 +377,32 @@ TEST_CASE("iterator Boolean wrappers return their advanced transition outputs") 
     CHECK(std::vector<int>(output.begin(), end) == std::vector<int>{1, 2, 3, 4});
 }
 
+TEST_CASE("iterator Boolean wrappers accept move-only input iterators") {
+    auto check = [](auto operation, std::vector<int> expected) {
+        std::istringstream left_input{"1 3"};
+        std::istringstream right_input{"2 4"};
+        auto left = std::ranges::istream_view<int>(left_input);
+        auto right = std::ranges::istream_view<int>(right_input);
+        std::vector<int> result;
+        operation(left.begin(), left.end(), right.begin(), right.end(), std::back_inserter(result));
+        CHECK(result == expected);
+    };
+    check([](auto a, auto ae, auto b, auto be,
+             auto out) { stlab::selection_union(std::move(a), ae, std::move(b), be, out); },
+          {1, 4});
+    check([](auto a, auto ae, auto b, auto be,
+             auto out) { stlab::selection_intersection(std::move(a), ae, std::move(b), be, out); },
+          {2, 3});
+    check([](auto a, auto ae, auto b, auto be,
+             auto out) { stlab::selection_difference(std::move(a), ae, std::move(b), be, out); },
+          {1, 2});
+    check(
+        [](auto a, auto ae, auto b, auto be, auto out) {
+            stlab::selection_symmetric_difference(std::move(a), ae, std::move(b), be, out);
+        },
+        {1, 2, 3, 4});
+}
+
 TEST_CASE("selection Boolean operations do not dispatch through associated legacy namespaces") {
     legacy_selection::container left({1, 3});
     legacy_selection::container right({2, 4});
@@ -313,11 +421,18 @@ TEST_CASE("selection operations support distinct mutable range types and custom 
     CHECK(*boundary == 4);
     CHECK(count == 1);
     mutable_selection mutable_only(true);
-    mutable_only.push_back(2);
-    mutable_only.push_back(4);
+    mutable_only.boundaries = {2, 4};
     auto mutable_result = stlab::selection_difference(mutable_only, right);
     CHECK(mutable_result.initial);
     CHECK(mutable_result.boundaries == std::vector<std::size_t>{2, 4});
+    const selection<> const_right{{1, 3}};
+    auto const_result = stlab::selection_difference(mutable_only, const_right);
+    CHECK(const_result.initial);
+    CHECK(const_result.boundaries == std::vector<std::size_t>{1, 4});
+    std::array<std::size_t, 3> indices{1, 2, 4};
+    auto from_indices = stlab::index_set_to_selection<mutable_selection>(indices);
+    CHECK_FALSE(from_indices.initial);
+    CHECK(from_indices.boundaries == std::vector<std::size_t>{1, 3, 4, 5});
     std::array data{0, 1, 2, 3, 4};
     CHECK(stlab::selection_size(mutable_only, data) == 3);
     stlab::selection_foreach(mutable_only, data, [](int& value) { value += 10; });
@@ -513,6 +628,22 @@ TEST_CASE("index conversions coalesce consecutive positions and honor initial st
     auto [next, value] = stlab::find_sequence_end(indices.begin(), indices.end(), 0u);
     CHECK(next == indices.begin() + 2);
     CHECK(value == 2);
+}
+
+TEST_CASE("index conversion accepts move-only input iterators") {
+    std::istringstream input{"1 2 4"};
+    auto indices = std::ranges::istream_view<int>(input);
+    std::vector<int> boundaries;
+    stlab::index_set_to_selection(indices.begin(), indices.end(), std::back_inserter(boundaries));
+    CHECK(boundaries == std::vector<int>{1, 3, 4, 5});
+}
+
+TEST_CASE("index conversion accepts proxy references") {
+    const int indices[]{1, 2, 4};
+    std::vector<int> boundaries;
+    stlab::index_set_to_selection(index_proxy_iterator{indices}, index_proxy_iterator{indices + 3},
+                                  std::back_inserter(boundaries));
+    CHECK(boundaries == std::vector<int>{1, 3, 4, 5});
 }
 
 TEST_CASE("sparse index conversion visits boundaries rather than unselected indices") {

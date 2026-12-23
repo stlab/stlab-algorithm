@@ -19,8 +19,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
-/// Constraints shared by the nonidentity and binary-counter reduction algorithms.
-namespace reduce_detail {
+/** @addtogroup stlab_numeric_algorithms
+ *  @{
+ */
+
 /// An equality-comparable value closed under an assignable binary operation.
 template <class Op, class T>
 concept reduction_operation =
@@ -37,14 +39,13 @@ concept nonzero_reducible =
         { *i == zero } -> std::convertible_to<bool>;
         { std::invoke(op, result, *i) } -> std::convertible_to<std::iter_value_t<I>>;
     };
-} // namespace reduce_detail
 
 /// Left-folds nonidentity elements in input order, returning zero for empty/all-zero input.
 ///
 /// Zero is a two-sided identity of op and equality detects it. Uses O(n) equality
 /// tests and at most n-1 calls to op. Example: `reduce_nonzeros(values, std::plus<int>{})`.
 template <std::input_iterator I, std::sentinel_for<I> S, class Op>
-    requires reduce_detail::nonzero_reducible<Op, I>
+    requires nonzero_reducible<Op, I>
 constexpr std::iter_value_t<I> reduce_nonzeros(
     I first, S last, Op op, std::iter_value_t<I> zero = identity_element<Op>{}()) {
     using T = std::iter_value_t<I>;
@@ -61,7 +62,7 @@ constexpr std::iter_value_t<I> reduce_nonzeros(
 ///
 /// Example: `reduce_nonzeros(values, std::plus<>{}, 0)`.
 template <std::ranges::input_range R, class Op>
-    requires reduce_detail::nonzero_reducible<Op, std::ranges::iterator_t<R>>
+    requires nonzero_reducible<Op, std::ranges::iterator_t<R>>
 constexpr auto reduce_nonzeros(R&& range,
                                Op op,
                                std::ranges::range_value_t<R> zero = identity_element<Op>{}()) {
@@ -76,9 +77,12 @@ constexpr auto reduce_nonzeros(R&& range,
 /// Uses O(k) comparisons/operations for k slots.
 /// Example: empty slots absorb x; a full counter returns the carry.
 template <std::input_iterator I, std::sentinel_for<I> S, class Op>
-    requires reduce_detail::reduction_operation<Op, std::iter_value_t<I>> &&
-             std::indirectly_writable<I, std::iter_value_t<I>> &&
-             std::constructible_from<std::iter_value_t<I>, std::iter_reference_t<I>>
+    requires reduction_operation<Op, std::iter_value_t<I>> &&
+             std::constructible_from<std::iter_value_t<I>, std::iter_reference_t<I>> &&
+             requires(I i, std::iter_value_t<I>& value) {
+                 { *i == value } -> std::convertible_to<bool>;
+                 *i = value;
+             }
 constexpr std::iter_value_t<I> add_to_counter(
     I first,
     S last,
@@ -92,7 +96,12 @@ constexpr std::iter_value_t<I> add_to_counter(
             *first = x;
             return zero;
         }
-        x = std::invoke(op, *first, x);
+        if constexpr (std::invocable<Op&, std::iter_reference_t<I>, std::iter_value_t<I>&>) {
+            x = std::invoke(op, *first, x);
+        } else {
+            std::iter_value_t<I> slot(*first);
+            x = std::invoke(op, slot, x);
+        }
         *first = zero;
     }
     return x;
@@ -102,10 +111,13 @@ constexpr std::iter_value_t<I> add_to_counter(
 ///
 /// Example: `add_to_counter(slots, std::plus<int>{}, 3)`.
 template <std::ranges::input_range R, class Op>
-    requires reduce_detail::reduction_operation<Op, std::ranges::range_value_t<R>> &&
-             std::indirectly_writable<std::ranges::iterator_t<R>, std::ranges::range_value_t<R>> &&
+    requires reduction_operation<Op, std::ranges::range_value_t<R>> &&
              std::constructible_from<std::ranges::range_value_t<R>,
-                                     std::ranges::range_reference_t<R>>
+                                     std::ranges::range_reference_t<R>> &&
+             requires(std::ranges::iterator_t<R> i, std::ranges::range_value_t<R>& value) {
+                 { *i == value } -> std::convertible_to<bool>;
+                 *i = value;
+             }
 constexpr auto add_to_counter(R&& range,
                               Op op,
                               std::ranges::range_value_t<R> x,
@@ -122,7 +134,7 @@ constexpr auto add_to_counter(R&& range,
 /// Uses O(n) comparisons/operations and O(log n) auxiliary values.
 /// Example: seven inputs group as `op(op(op(a,b),op(c,d)),op(op(e,f),g))`.
 template <std::input_iterator I, std::sentinel_for<I> S, class Op>
-    requires reduce_detail::reduction_operation<Op, std::iter_value_t<I>> &&
+    requires reduction_operation<Op, std::iter_value_t<I>> &&
              std::constructible_from<std::iter_value_t<I>, std::iter_reference_t<I>>
 std::iter_value_t<I> reduce_balanced(I first,
                                      S last,
@@ -135,17 +147,27 @@ std::iter_value_t<I> reduce_balanced(I first,
         T carry = stlab::add_to_counter(slots.begin(), slots.end(), std::ref(op), T(*first), zero);
         if (carry != zero) slots.push_back(std::move(carry));
     }
-    return stlab::reduce_nonzeros(
-        slots.begin(), slots.end(),
-        [&](const T& newer, const T& older) { return std::invoke(op, older, newer); },
-        std::move(zero));
+    auto first_slot = stlab::find_not(slots.begin(), slots.end(), zero);
+    if (first_slot == slots.end()) return zero;
+    T result(*first_slot);
+    // Combine older blocks on the left of the accumulated newer blocks.
+    for (++first_slot; first_slot != slots.end(); ++first_slot) {
+        if (*first_slot == zero) continue;
+        if constexpr (std::invocable<Op&, decltype(*first_slot), T&>) {
+            result = std::invoke(op, *first_slot, result);
+        } else {
+            T slot(*first_slot);
+            result = std::invoke(op, slot, result);
+        }
+    }
+    return result;
 }
 
 /// Reduces a range without retaining a borrow; uses reduce_balanced's algebra and grouping.
 ///
 /// Example: `reduce_balanced(values, std::plus<int>{})`.
 template <std::ranges::input_range R, class Op>
-    requires reduce_detail::reduction_operation<Op, std::ranges::range_value_t<R>> &&
+    requires reduction_operation<Op, std::ranges::range_value_t<R>> &&
              std::constructible_from<std::ranges::range_value_t<R>,
                                      std::ranges::range_reference_t<R>>
 auto reduce_balanced(R&& range,
@@ -154,6 +176,8 @@ auto reduce_balanced(R&& range,
     return stlab::reduce_balanced(std::ranges::begin(range), std::ranges::end(range), std::move(op),
                                   std::move(zero));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

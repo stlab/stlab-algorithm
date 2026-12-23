@@ -13,6 +13,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Borrows the smaller argument, choosing a on equivalence under strict weak ordering comp.
 ///
 /// Example: `&select_0_2(a, b, comp) == &a` when a and b are equivalent.
@@ -58,6 +62,8 @@ constexpr T& select_1_3(T& a, T& b, T& c, C comp) {
     return std::invoke(comp, b, a) ? stlab::select_1_3_ab(b, a, c, std::ref(comp)) :
                                      stlab::select_1_3_ab(a, b, c, std::ref(comp));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

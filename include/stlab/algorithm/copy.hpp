@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Copies until either range ends and returns the two stopping positions.
 ///
 /// The destination does not overlap unread source elements. Performs O(min(n, m))
@@ -66,6 +70,8 @@ constexpr std::pair<I, O> copy_sentinel(I first, O output, const T& value = T{})
     }
     return {std::move(first), std::move(output)};
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

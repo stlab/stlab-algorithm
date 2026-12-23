@@ -51,6 +51,44 @@ struct key_less {
     bool operator()(const keyed& a, const keyed& b) const { return a.key < b.key; }
 };
 
+struct mutable_equal {
+    int value;
+    bool operator==(int other) { return value == other; }
+};
+
+struct mutable_left_plus {
+    int operator()(int& left, const int& right) const { return left + right; }
+};
+
+struct mutable_left_or {
+    bool operator()(bool& left, const bool& right) const { return left || right; }
+};
+
+struct bool_proxy {
+    bool* value;
+    operator bool() const { return *value; }
+    bool_proxy& operator=(bool other) {
+        *value = other;
+        return *this;
+    }
+};
+
+struct bool_proxy_iterator {
+    using value_type = bool;
+    using difference_type = std::ptrdiff_t;
+    bool* value;
+    bool_proxy operator*() const { return {value}; }
+    bool_proxy_iterator& operator++() {
+        ++value;
+        return *this;
+    }
+    void operator++(int) { ++*this; }
+    friend bool operator==(bool_proxy_iterator, bool_proxy_iterator) = default;
+};
+
+static_assert(std::input_iterator<bool_proxy_iterator>);
+static_assert(!std::indirectly_writable<bool_proxy_iterator, bool>);
+
 // Different difference types reproduce the old random-access copy_bounded failure.
 template <class T>
 struct short_difference_iterator {
@@ -115,6 +153,11 @@ static_assert(can_binary_find<std::vector<int>&>);
 static_assert(!can_find_range<std::vector<int>>);
 static_assert(!can_rotate<std::vector<int>>);
 static_assert(std::random_access_iterator<short_difference_iterator<int>>);
+static_assert(stlab::reduction_operation<std::plus<int>, int>);
+static_assert(stlab::reduction_operation<mutable_left_plus, int>);
+static_assert(!stlab::reduction_operation<std::negate<int>, int>);
+static_assert(stlab::nonzero_reducible<std::plus<int>, int*>);
+static_assert(!stlab::nonzero_reducible<std::negate<int>, int*>);
 
 } // namespace
 
@@ -212,6 +255,12 @@ TEST_CASE("find helpers identify the first maximal matching run") {
     CHECK(*stlab::find_not(view, 1) == 4);
 }
 
+TEST_CASE("find helpers preserve mutable element references") {
+    std::array values{mutable_equal{1}, mutable_equal{2}, mutable_equal{2}, mutable_equal{3}};
+    CHECK(stlab::find_not(values, 1) == values.begin() + 1);
+    CHECK(stlab::find_range(values, 2) == std::pair{values.begin() + 1, values.begin() + 3});
+}
+
 TEST_CASE("gather stably surrounds the pivot") {
     std::vector<int> values{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     auto even = [](int x) { return x % 2 == 0; };
@@ -224,6 +273,14 @@ TEST_CASE("gather stably surrounds the pivot") {
           std::pair{values.begin(), values.end()});
     values.clear();
     CHECK(stlab::gather(values, values.begin(), even) == std::pair{values.end(), values.end()});
+}
+
+TEST_CASE("gather accepts a predicate on mutable element references") {
+    std::vector<int> values{1, 2, 3, 4};
+    auto is_even = [](int& value) { return value % 2 == 0; };
+    auto gathered = stlab::gather(values, values.begin() + 2, is_even);
+    CHECK(values == std::vector<int>{1, 2, 4, 3});
+    CHECK(gathered == std::pair{values.begin() + 1, values.begin() + 3});
 }
 
 TEST_CASE("iota returns its next value and identities and other_of retain their semantics") {
@@ -287,6 +344,15 @@ TEST_CASE("mutable clamp borrows bounds only outside them and preserves equivale
     CHECK(b == 9);
 }
 
+TEST_CASE("clamp borrows const arguments without requiring mutability") {
+    const int low = 1, high = 3, below = 0, inside = 2, above = 4, equal = 1;
+    static_assert(std::same_as<decltype(stlab::clamp(inside, low, high)), const int&>);
+    CHECK(&stlab::clamp(below, low, high) == &low);
+    CHECK(&stlab::clamp(inside, low, high) == &inside);
+    CHECK(&stlab::clamp(above, low, high) == &high);
+    CHECK(&stlab::clamp(equal, low, high) == &equal);
+}
+
 TEST_CASE("balanced reduction preserves operand order and binary-counter grouping") {
     std::vector<std::string> values{"a", "", "b", "c", "d", "e", "f", "g"};
     CHECK(stlab::reduce_nonzeros(values, std::plus<>{}, std::string{}) == "abcdefg");
@@ -332,6 +398,32 @@ TEST_CASE("balanced reduction preserves operand order and binary-counter groupin
     CHECK(integer_combinations == std::vector<std::pair<int, int>>{{1, -1}, {0, 2}});
 }
 
+TEST_CASE("balanced reduction accepts an operation requiring a mutable left operand") {
+    std::array values{1, 2, 3, 4, 5, 6, 7};
+    CHECK(stlab::reduce_balanced(values, mutable_left_plus{}, 0) == 28);
+}
+
+TEST_CASE("reductions accept mutable-left operations with proxy counter slots") {
+    std::vector<bool> slots{true, true};
+    CHECK(stlab::add_to_counter(slots, mutable_left_or{}, true, false));
+    CHECK(slots == std::vector<bool>{false, false});
+    std::array values{true, false, true};
+    CHECK(stlab::reduce_balanced(values, mutable_left_or{}, false));
+}
+
+TEST_CASE("counter accepts a proxy writable without const assignment") {
+    bool slots[]{true, true};
+    CHECK(stlab::add_to_counter(bool_proxy_iterator{slots}, bool_proxy_iterator{slots + 2},
+                                mutable_left_or{}, true, false));
+    CHECK_FALSE(slots[0]);
+    CHECK_FALSE(slots[1]);
+    slots[0] = slots[1] = true;
+    auto range = std::ranges::subrange(bool_proxy_iterator{slots}, bool_proxy_iterator{slots + 2});
+    CHECK(stlab::add_to_counter(range, mutable_left_or{}, true, false));
+    CHECK_FALSE(slots[0]);
+    CHECK_FALSE(slots[1]);
+}
+
 TEST_CASE("rotate returns old and new middle positions in sequence order for forward iterators") {
     for (int size = 0; size != 8; ++size)
         for (int split = 0; split <= size; ++split) {
@@ -365,4 +457,10 @@ TEST_CASE("strict sortedness rejects adjacent equivalence unlike standard sorted
     CHECK(stlab::is_strictly_sorted(empty));
     std::array singleton{1};
     CHECK(stlab::is_strictly_sorted(singleton));
+}
+
+TEST_CASE("strict sortedness accepts a projection on mutable element references") {
+    std::array values{keyed{1, 0}, keyed{2, 1}, keyed{2, 2}};
+    auto key = [](keyed& value) { return value.key; };
+    CHECK(stlab::strictly_sorted_until(values, std::less<>{}, key) == values.begin() + 2);
 }

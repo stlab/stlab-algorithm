@@ -17,7 +17,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
  *  @brief Concepts and link operations for intrusive node iterators.
  */
 
-/** @defgroup stlab_iterator_concepts concepts
+/** @defgroup stlab_iterator_concepts Concepts
  *  @ingroup stlab_iterator
  *  @brief C++20 iterator concepts.
  *  @{

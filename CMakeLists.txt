@@ -41,9 +41,16 @@ cpp_library_setup(
     TESTS node_algorithms_test.cpp sequence_utilities_test.cpp container_algorithms_test.cpp
         algorithm_families_test.cpp selection_algorithms_test.cpp
     EXAMPLES node_reversal.cpp
-    DOCS_INPUTS docs/tutorial.md docs/migration.md
+    DOCS_EXCLUDE_SYMBOLS
+        stlab::selection_detail stlab::selection_detail::*
+        stlab::tuple_detail stlab::tuple_detail::*
+    DOCS_INPUTS
+        docs/getting-started.md docs/tutorial.md docs/range-algorithms.md
+        docs/reduction.md docs/selections.md docs/tuples.md docs/migration.md docs/reference.dox
     DOCS_OPTIONS
-        "USE_MDFILE_AS_MAINPAGE = \"${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorial.md\""
+        "LAYOUT_FILE = \"${CMAKE_CURRENT_SOURCE_DIR}/docs/DoxygenLayout.xml\""
+        "STRIP_FROM_PATH = \"${CMAKE_CURRENT_SOURCE_DIR}/include/stlab\""
+        "USE_MDFILE_AS_MAINPAGE = \"${CMAKE_CURRENT_SOURCE_DIR}/docs/getting-started.md\""
     INSTALL_OPTION STLAB_ALGORITHM_INSTALL
     ENABLE_THREADS OFF
 )

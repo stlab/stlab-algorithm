@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Borrows the median lvalue, preserving argument order among equivalents.
 ///
 /// Comp is a strict weak ordering; uses at most three comparisons.
@@ -24,6 +28,8 @@ template <class T, class C = std::less<>>
 constexpr T& median(T& a, T& b, T& c, C comp = {}) {
     return stlab::select_1_3(a, b, c, std::move(comp));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

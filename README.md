@@ -61,8 +61,9 @@ For node iterators, include `<stlab/iterator/node_concepts.hpp>` and specialize
 the hook from `<stlab/iterator/set_next.hpp>`. Node ownership and forest
 containers remain outside this library.
 
-See the [node reversal tutorial](docs/tutorial.md) for a complete compiled
-example and the [migration guide](docs/migration.md) for old API replacements.
+See [Get started with STLab Algorithm](docs/getting-started.md) for a complete
+CMake example and tutorials, or the [migration guide](docs/migration.md) for
+old API replacements.
 
 ## Build and verify
 
@@ -78,7 +79,7 @@ ctest --preset=test --no-tests=error
 Confirm that all tests and the node tutorial example pass. These commands use
 the build tree and don't install the library.
 
-To generate the API reference and tutorial, put Doxygen on `PATH` and run:
+To generate the API reference and tutorials, put Doxygen on `PATH` and run:
 
 ```text
 cmake --preset=docs

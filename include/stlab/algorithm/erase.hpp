@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Erases matching elements in `[first, last)`, preserving the other elements' order.
 ///
 /// Random-access containers compact values; other containers erase individual nodes,
@@ -46,6 +50,8 @@ void erase_if(C& container,
         }
     }
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

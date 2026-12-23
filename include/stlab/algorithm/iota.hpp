@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_numeric_algorithms
+ *  @{
+ */
+
 /// Assigns successive values and returns the next value after n increments.
 ///
 /// All n increments are defined. Uses O(n) assignments and increments.
@@ -37,6 +41,8 @@ template <std::ranges::range R, std::move_constructible T>
 constexpr T iota(R&& range, T value) {
     return stlab::iota(std::ranges::begin(range), std::ranges::end(range), std::move(value));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

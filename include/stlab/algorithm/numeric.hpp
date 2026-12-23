@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_numeric_algorithms
+ *  @{
+ */
+
 /// Returns the left position of the first largest signed adjacent difference.
 ///
 /// Returns `first` if fewer than two elements exist. Differences need not have the element type.
@@ -55,6 +59,8 @@ template <std::ranges::forward_range R>
 constexpr auto max_adjacent_difference(R&& range) -> std::ranges::iterator_t<R> {
     return stlab::max_adjacent_difference(std::ranges::begin(range), std::ranges::end(range));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

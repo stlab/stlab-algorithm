@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Rotates at middle and returns old/new middle positions in sequence order.
 ///
 /// Middle is in [first, last]. Both results borrow the permuted sequence; positions
@@ -37,6 +41,8 @@ template <std::ranges::forward_range R>
 constexpr auto rotate(R&& range, std::ranges::iterator_t<R> middle) {
     return stlab::rotate(std::ranges::begin(range), middle, std::ranges::end(range));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

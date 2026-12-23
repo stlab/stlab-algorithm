@@ -16,6 +16,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Threads an output state through `op(element, state)` in input order.
 ///
 /// Calls op exactly n times; op may emit zero or more elements per call.
@@ -43,6 +47,8 @@ constexpr O filter(R&& range, O output, F op) {
     return stlab::filter(std::ranges::begin(range), std::ranges::end(range), std::move(output),
                          std::move(op));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

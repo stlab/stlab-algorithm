@@ -15,6 +15,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Exchanges opposite elements of `[first, last)` until either bound reaches `middle`.
 ///
 /// Returns the remaining, un-reversed half-open range.
@@ -35,6 +39,8 @@ constexpr auto reverse_until(I first, I middle, I last) -> std::pair<I, I> {
     }
     return {first, last};
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

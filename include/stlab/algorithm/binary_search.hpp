@@ -16,6 +16,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Returns the first comparator-equivalent element, or the end iterator.
 ///
 /// The range is sorted under the strict weak ordering `comp` after `proj`.
@@ -47,6 +51,8 @@ constexpr auto binary_find(R&& range, const T& value, C comp = {}, P proj = {})
     return stlab::binary_find(std::ranges::begin(range), std::ranges::end(range), value,
                               std::move(comp), std::move(proj));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

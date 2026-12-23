@@ -14,6 +14,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_sorting_algorithms
+ *  @{
+ */
+
 /// Sorts a sequence container and erases adjacent equal values.
 ///
 /// Invalidation follows the container's range erasure.
@@ -31,6 +35,8 @@ void sort_unique(C& container) {
     auto removed = std::ranges::unique(container);
     container.erase(removed.begin(), removed.end());
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

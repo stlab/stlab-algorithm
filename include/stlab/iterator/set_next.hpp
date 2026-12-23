@@ -22,9 +22,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Intrusive node operations requiring valid nodes and links.
+/// @ingroup stlab_iterator
 namespace unsafe {
 
-/** @defgroup stlab_iterator_set_next set_next
+/** @defgroup stlab_iterator_set_next Link operations
  *  @ingroup stlab_iterator
  *  @brief Intrusive forward/bidirectional iterator helpers (`set_next`, splice, skip).
  *

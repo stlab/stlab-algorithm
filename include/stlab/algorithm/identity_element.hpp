@@ -12,6 +12,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_function_objects
+ *  @{
+ */
+
 /// A specialization point providing an operation's two-sided identity.
 ///
 /// Specializations expose `result_type` and a nullary call returning that type.
@@ -44,6 +48,8 @@ struct identity_element<std::multiplies<T>> {
     /// is 1.
     constexpr T operator()() const { return T(1); }
 };
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

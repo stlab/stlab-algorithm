@@ -13,6 +13,10 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+/** @addtogroup stlab_mutating_algorithms
+ *  @{
+ */
+
 /// Appends copies of `source` and returns the first inserted position, or `end` if empty.
 ///
 /// Invalidation and allocation follow `container.insert`.
@@ -29,6 +33,8 @@ template <class C, std::ranges::common_range R>
 auto append(C& container, const R& source) {
     return container.insert(container.end(), std::ranges::begin(source), std::ranges::end(source));
 }
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

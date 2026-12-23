@@ -71,6 +71,10 @@ constexpr void tuple_invoke_from(T&& tuple, std::size_t index, F& function) {
 
 } // namespace tuple_detail
 
+/** @addtogroup stlab_tuple_utilities
+ *  @{
+ */
+
 /// Invokes `function` with tuple elements selected by `Indices`, preserving references.
 ///
 /// - Complexity: One invocation plus the cost of the selected element accesses.
@@ -145,6 +149,8 @@ using tuple_cat_t = decltype(std::tuple_cat(std::declval<T>()...));
 template <class... T>
 using voidless_tuple =
     tuple_cat_t<std::conditional_t<std::is_void_v<T>, std::tuple<>, std::tuple<T>>...>;
+
+/** @} */
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab
