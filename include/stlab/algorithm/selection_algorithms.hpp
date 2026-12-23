@@ -719,6 +719,246 @@ auto selection_size(S&& selection, R&& range) -> std::ranges::range_difference_t
     return result;
 }
 
+namespace selection_detail {
+
+/// Finds a lower/upper boundary and its index, observing the last skipped key.
+///
+/// Takes O(log(B+1)) comparisons and O(B) forward increments, or O(log(B+1))
+/// increments for random-access iterators with a sized sentinel.
+template <bool Upper, std::forward_iterator I, std::sentinel_for<I> S, class T, class C, class F>
+auto bound(I first, S last, const T& point, C& comp, F skipped) {
+    auto count = std::ranges::distance(first, last);
+    std::iter_difference_t<I> index = 0;
+    while (count != 0) {
+        const auto half = count / 2;
+        auto middle = std::ranges::next(first, half);
+        const bool precedes = [&] {
+            if constexpr (Upper)
+                return !std::invoke(comp, point, *middle);
+            else
+                return bool(std::invoke(comp, *middle, point));
+        }();
+        if (precedes) {
+            std::invoke(skipped, *middle);
+            first = ++middle;
+            count -= half + 1;
+            index += half + 1;
+        } else {
+            count = half;
+        }
+    }
+    return std::pair(std::move(first), index);
+}
+
+} // namespace selection_detail
+
+/// Borrows the first boundary not less than point, and returns its preceding boundary count.
+///
+/// Boundaries are strictly ordered by comp. Takes O(log(B+1)) comparisons and O(B)
+/// forward increments, or O(log(B+1)) increments with sized random-access input.
+/// Example: {1,3,4} at 3 returns the boundary 3 and count 1.
+template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
+    requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
+auto selection_lower_bound(I first, S last, const T& point, C comp = {}) {
+    return selection_detail::bound<false>(std::move(first), last, point, comp, [](auto&&) {});
+}
+
+/// Borrows the first boundary greater than point and returns its preceding boundary count.
+/// selection_lower_bound's ordering and complexity apply. Example: {1,3,4} at 3 yields 4,2.
+template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
+    requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
+auto selection_upper_bound(I first, S last, const T& point, C comp = {}) {
+    return selection_detail::bound<true>(std::move(first), last, point, comp, [](auto&&) {});
+}
+
+/// Looks up a lower boundary in borrowed storage; the iterator contract and example apply.
+template <std::ranges::forward_range R, class T, class C = std::less<>>
+    requires std::ranges::borrowed_range<R> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
+auto selection_lower_bound(R&& range, const T& point, C comp = {}) {
+    return stlab::selection_lower_bound(std::ranges::begin(range), std::ranges::end(range), point,
+                                        std::move(comp));
+}
+
+/// Looks up an upper boundary in borrowed storage; the iterator contract and example apply.
+template <std::ranges::forward_range R, class T, class C = std::less<>>
+    requires std::ranges::borrowed_range<R> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
+auto selection_upper_bound(R&& range, const T& point, C comp = {}) {
+    return stlab::selection_upper_bound(std::ranges::begin(range), std::ranges::end(range), point,
+                                        std::move(comp));
+}
+
+/// Returns membership at point, with a boundary toggling at point itself.
+///
+/// selection_upper_bound's ordering and complexity apply; no coordinate arithmetic is needed.
+/// Example: initially unselected {"ab","abc","ac"} contains "ab" and "ac", but not "abc".
+template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
+    requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
+bool selection_contains(I first,
+                        S last,
+                        const T& point,
+                        C comp = {},
+                        selection_state initial = selection_state::unselected) {
+    auto result = stlab::selection_upper_bound(std::move(first), last, point, std::move(comp));
+    return (initial == selection_state::selected) != (result.second % 2 != 0);
+}
+
+/// Tests membership in a boundary range, observing start_selected() when provided.
+/// Otherwise initial applies. The iterator contract and string example apply.
+template <std::ranges::forward_range R, class T, class C = std::less<>>
+    requires std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
+bool selection_contains(R&& range,
+                        const T& point,
+                        C comp = {},
+                        selection_state initial = selection_state::unselected) {
+    return stlab::selection_contains(std::ranges::begin(range), std::ranges::end(range), point,
+                                     std::move(comp),
+                                     selection_detail::initial_state(range, initial));
+}
+
+/// An owned, clipped constant-membership interval; state applies throughout [first,last).
+/// Example: {"ab","abc","ac"} at "abc", clipped to ["aa","ad"), yields ["abc","ac").
+template <class T>
+struct selection_interval_result {
+    T first;               ///< Inclusive endpoint.
+    T last;                ///< Exclusive endpoint.
+    selection_state state; ///< Membership throughout the interval.
+};
+
+/// Returns the constant-state interval containing point, clipped to [lower,upper).
+///
+/// point lies in [lower,upper) under comp. Boundaries are strictly ordered.
+/// Copies endpoints; the result does not borrow boundary storage.
+/// selection_upper_bound's complexity applies, with O(log(B+1)) coordinate copies.
+/// Example: initially unselected {4.3,6.0,7.35} at 6.0 yields unselected [6.0,7.35).
+template <std::forward_iterator I, std::sentinel_for<I> S, std::copyable T, class C = std::less<>>
+    requires std::constructible_from<T, std::iter_reference_t<I>> &&
+             std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
+selection_interval_result<T> selection_find_interval(
+    I first,
+    S last,
+    T lower,
+    T upper,
+    const T& point,
+    C comp = {},
+    selection_state initial = selection_state::unselected) {
+    auto skipped = [&](auto&& key) {
+        if (std::invoke(comp, lower, key)) lower = T(key);
+    };
+    auto [boundary, count] =
+        selection_detail::bound<true>(std::move(first), last, point, comp, skipped);
+    if (boundary != last && std::invoke(comp, *boundary, upper)) upper = T(*boundary);
+    return {std::move(lower), std::move(upper),
+            selection_detail::state((initial == selection_state::selected) != (count % 2 != 0))};
+}
+
+/// Finds an owned clipped interval in a boundary range; the iterator contract and example apply.
+template <std::ranges::forward_range R, std::copyable T, class C = std::less<>>
+    requires std::constructible_from<T, std::ranges::range_reference_t<R>> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
+selection_interval_result<T> selection_find_interval(
+    R&& range,
+    T lower,
+    T upper,
+    const T& point,
+    C comp = {},
+    selection_state initial = selection_state::unselected) {
+    return stlab::selection_find_interval(
+        std::ranges::begin(range), std::ranges::end(range), std::move(lower), std::move(upper),
+        point, std::move(comp), selection_detail::initial_state(range, initial));
+}
+
+/// Applies proc to each nonempty selected interval clipped to [lower,upper), returning proc.
+///
+/// Boundaries are strictly ordered by comp, and upper does not precede lower.
+/// Endpoints passed to proc are borrowed for that call only. Takes O(B) comparisons,
+/// increments, and coordinate copies and O(K) calls for K emitted intervals.
+/// Example: {"ab","abc","ac"} clipped to ["aa","ad") visits ["ab","abc"), ["ac","ad").
+template <std::input_iterator I,
+          std::sentinel_for<I> S,
+          std::copyable T,
+          class P,
+          class C = std::less<>>
+    requires std::constructible_from<T, std::iter_reference_t<I>> &&
+             std::strict_weak_order<C&, std::iter_reference_t<I>, const T&> &&
+             std::invocable<P&, const T&, const T&>
+P selection_for_each_interval(I first,
+                              S last,
+                              T lower,
+                              const T& upper,
+                              P proc,
+                              C comp = {},
+                              selection_state initial = selection_state::unselected) {
+    if (!std::invoke(comp, lower, upper)) return proc;
+    bool inside = initial == selection_state::selected;
+    for (; first != last && !std::invoke(comp, lower, *first); ++first)
+        inside = !inside;
+    for (; first != last && std::invoke(comp, *first, upper); ++first) {
+        T next(*first);
+        if (inside) std::invoke(proc, std::as_const(lower), std::as_const(next));
+        lower = std::move(next);
+        inside = !inside;
+    }
+    if (inside) std::invoke(proc, std::as_const(lower), upper);
+    return proc;
+}
+
+/// Visits clipped selected intervals in a boundary range; the iterator contract and example apply.
+template <std::ranges::input_range R, std::copyable T, class P, class C = std::less<>>
+    requires std::constructible_from<T, std::ranges::range_reference_t<R>> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&> &&
+             std::invocable<P&, const T&, const T&>
+P selection_for_each_interval(R&& range,
+                              T lower,
+                              const T& upper,
+                              P proc,
+                              C comp = {},
+                              selection_state initial = selection_state::unselected) {
+    return stlab::selection_for_each_interval(
+        std::ranges::begin(range), std::ranges::end(range), std::move(lower), upper,
+        std::move(proc), std::move(comp), selection_detail::initial_state(range, initial));
+}
+
+/// Sums last-first for selected intervals clipped to [lower,upper).
+///
+/// selection_for_each_interval's ordering and complexity apply, plus O(K) subtractions/additions.
+/// With descending ordering the measure has the orientation of upper-lower.
+/// Example: {1,3,4} clipped to [2,6) has measure 3.
+template <std::input_iterator I, std::sentinel_for<I> S, std::copyable T, class C = std::less<>>
+    requires std::constructible_from<T, std::iter_reference_t<I>> &&
+             std::strict_weak_order<C&, std::iter_reference_t<I>, const T&> &&
+             requires(const T& a, const T& b, decltype(b - a)& sum) { sum += b - a; }
+auto selection_measure(I first,
+                       S last,
+                       T lower,
+                       const T& upper,
+                       C comp = {},
+                       selection_state initial = selection_state::unselected)
+    -> decltype(upper - lower) {
+    decltype(upper - lower) result{};
+    auto add = [&](const T& a, const T& b) { result += b - a; };
+    stlab::selection_for_each_interval(std::move(first), last, std::move(lower), upper, add,
+                                       std::move(comp), initial);
+    return result;
+}
+
+/// Measures a clipped boundary range; the iterator measure contract and example apply.
+template <std::ranges::input_range R, std::copyable T, class C = std::less<>>
+    requires std::constructible_from<T, std::ranges::range_reference_t<R>> &&
+             std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&> &&
+             requires(const T& a, const T& b, decltype(b - a)& sum) { sum += b - a; }
+auto selection_measure(R&& range,
+                       T lower,
+                       const T& upper,
+                       C comp = {},
+                       selection_state initial = selection_state::unselected)
+    -> decltype(upper - lower) {
+    return stlab::selection_measure(std::ranges::begin(range), std::ranges::end(range),
+                                    std::move(lower), upper, std::move(comp),
+                                    selection_detail::initial_state(range, initial));
+}
+
 /// Returns the selected state at index, with a boundary toggling at index itself.
 /// Shared ordering/example applies; O(B) increments, O(log(B+1)) comparisons for sized ranges.
 template <selection_range S, class Index, class C = std::less<>>

@@ -26,6 +26,119 @@ static_assert(explicit_selection_state<stlab::selection_state>);
 static_assert(!explicit_selection_state<bool>);
 static_assert(!explicit_selection_state<int>);
 
+template <class T>
+concept measurable_selection = requires(std::vector<T>& boundaries, T endpoint) {
+    stlab::selection_measure(boundaries, endpoint, endpoint);
+};
+
+template <class R>
+concept borrowed_selection_lookup = requires(R&& range) {
+    stlab::selection_lower_bound(std::forward<R>(range), 1);
+    stlab::selection_upper_bound(std::forward<R>(range), 1);
+};
+
+static_assert(measurable_selection<double>);
+static_assert(!measurable_selection<std::string>);
+static_assert(borrowed_selection_lookup<std::vector<int>&>);
+static_assert(!borrowed_selection_lookup<std::vector<int>>);
+
+TEST_CASE("string selection queries use ordering without coordinate arithmetic") {
+    const std::vector<std::string> boundaries{"ab", "abc", "ac"};
+    CHECK(stlab::selection_contains(boundaries, std::string("ab")));
+    CHECK_FALSE(stlab::selection_contains(boundaries, std::string("abc")));
+    CHECK(stlab::selection_contains(boundaries, std::string("ac")));
+    CHECK(stlab::selection_lower_bound(boundaries, std::string("abc")) ==
+          std::pair(boundaries.begin() + 1, std::ptrdiff_t{1}));
+    CHECK(stlab::selection_upper_bound(boundaries, std::string("abc")) ==
+          std::pair(boundaries.begin() + 2, std::ptrdiff_t{2}));
+    auto interval = stlab::selection_find_interval(boundaries, std::string("aa"), std::string("ad"),
+                                                   std::string("abc"));
+    CHECK(interval.first == "abc");
+    CHECK(interval.last == "ac");
+    CHECK(interval.state == stlab::selection_state::unselected);
+    auto clipped = stlab::selection_find_interval(boundaries, std::string("aba"),
+                                                  std::string("abb"), std::string("aba"));
+    CHECK(clipped.first == "aba");
+    CHECK(clipped.last == "abb");
+    CHECK(clipped.state == stlab::selection_state::selected);
+    std::vector<std::pair<std::string, std::string>> intervals;
+    stlab::selection_for_each_interval(
+        boundaries, std::string("aa"), std::string("ad"),
+        [&](const auto& a, const auto& b) { intervals.emplace_back(a, b); });
+    CHECK(intervals ==
+          std::vector<std::pair<std::string, std::string>>{{"ab", "abc"}, {"ac", "ad"}});
+}
+
+TEST_CASE("floating selection intervals preserve exact boundary membership") {
+    const std::array boundaries{4.3, 6.0, 7.35};
+    CHECK(stlab::selection_contains(boundaries, 4.3));
+    CHECK_FALSE(stlab::selection_contains(boundaries, 6.0));
+    CHECK(stlab::selection_contains(boundaries, 7.35));
+    auto interval = stlab::selection_find_interval(boundaries, 0.0, 10.0, 6.0);
+    CHECK(interval.first == 6.0);
+    CHECK(interval.last == 7.35);
+    CHECK(interval.state == stlab::selection_state::unselected);
+    CHECK(stlab::selection_measure(boundaries, 5.0, 8.0) == doctest::Approx(1.65));
+    CHECK(stlab::selection_measure(boundaries, 5.0, 8.0, std::less<>{},
+                                   stlab::selection_state::selected) == doctest::Approx(1.35));
+    std::forward_list<double> forward{4.3, 6.0, 7.35};
+    auto [upper, count] = stlab::selection_upper_bound(forward, 6.0);
+    CHECK(*upper == 7.35);
+    CHECK(count == 2);
+}
+
+TEST_CASE("clipped interval traversal handles initial and final regions and callback state") {
+    struct collector {
+        std::vector<std::pair<int, int>> intervals;
+        void operator()(int a, int b) { intervals.emplace_back(a, b); }
+    };
+    std::array boundaries{1, 3, 4};
+    auto result = stlab::selection_for_each_interval(boundaries, 2, 6, collector{});
+    CHECK(result.intervals == std::vector<std::pair<int, int>>{{2, 3}, {4, 6}});
+    CHECK(stlab::selection_measure(boundaries, 2, 6) == 3);
+    auto inverted = stlab::selection_for_each_interval(boundaries, 2, 6, collector{}, std::less<>{},
+                                                       stlab::selection_state::selected);
+    CHECK(inverted.intervals == std::vector<std::pair<int, int>>{{3, 4}});
+    CHECK(stlab::selection_for_each_interval(boundaries, 3, 3, collector{}).intervals.empty());
+    std::array<int, 0> empty{};
+    CHECK(stlab::selection_for_each_interval(empty, 2, 6, collector{}).intervals.empty());
+    CHECK(stlab::selection_for_each_interval(empty, 2, 6, collector{}, std::less<>{},
+                                             stlab::selection_state::selected)
+              .intervals == std::vector<std::pair<int, int>>{{2, 6}});
+    auto universal = stlab::selection_find_interval(empty, 2, 6, 3, std::less<>{},
+                                                    stlab::selection_state::selected);
+    CHECK(universal.first == 2);
+    CHECK(universal.last == 6);
+    CHECK(universal.state == stlab::selection_state::selected);
+    std::array descending{4, 3, 1};
+    auto reversed =
+        stlab::selection_for_each_interval(descending, 6, 0, collector{}, std::greater<>{});
+    CHECK(reversed.intervals == std::vector<std::pair<int, int>>{{4, 3}, {1, 0}});
+}
+
+TEST_CASE("interval queries do not require coordinate equality") {
+    struct key {
+        int value;
+    };
+    std::array boundaries{key{1}, key{3}};
+    auto less = [](const key& a, const key& b) { return a.value < b.value; };
+    CHECK(stlab::selection_contains(boundaries, key{1}, less));
+    auto interval = stlab::selection_find_interval(boundaries, key{0}, key{4}, key{1}, less);
+    CHECK(interval.first.value == 1);
+    CHECK(interval.last.value == 3);
+    CHECK(interval.state == stlab::selection_state::selected);
+    int calls = 0;
+    stlab::selection_for_each_interval(
+        boundaries, key{0}, key{4},
+        [&](const key& a, const key& b) {
+            ++calls;
+            CHECK(a.value == 1);
+            CHECK(b.value == 3);
+        },
+        less);
+    CHECK(calls == 1);
+}
+
 TEST_CASE("selection combine states resume streams with a move-only output") {
     struct output_iterator {
         using difference_type = std::ptrdiff_t;
