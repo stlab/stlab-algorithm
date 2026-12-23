@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_ERASE_HPP
 #define STLAB_ALGORITHM_ERASE_HPP
 
+/*! @file erase.hpp
+ *  @brief Erase matching elements from a container range.
+ */
+
 #include <algorithm>
 #include <functional>
 #include <iterator>

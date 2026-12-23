@@ -12,6 +12,7 @@ cpp_library_setup(
     DESCRIPTION "Generic C++20 algorithms and iterator utilities."
     NAMESPACE stlab
     HEADERS
+        algorithm/advance_to_first_position.hpp
         algorithm/append.hpp
         algorithm/binary_search.hpp
         algorithm/clamp.hpp
@@ -33,6 +34,7 @@ cpp_library_setup(
         algorithm/rotate.hpp
         algorithm/select.hpp
         algorithm/selection_algorithms.hpp
+        algorithm/slide.hpp
         algorithm/sort.hpp
         algorithm/sorted.hpp
         algorithm/tuple.hpp

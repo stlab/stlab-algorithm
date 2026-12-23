@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_MEDIAN_HPP
 #define STLAB_ALGORITHM_MEDIAN_HPP
 
+/*! @file median.hpp
+ *  @brief Select the median of three references.
+ */
+
 #include <concepts>
 #include <functional>
 #include <stlab/algorithm/config.hpp>

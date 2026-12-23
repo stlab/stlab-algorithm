@@ -8,6 +8,10 @@
 #ifndef STLAB_ALGORITHM_TUPLE_HPP
 #define STLAB_ALGORITHM_TUPLE_HPP
 
+/*! @file tuple.hpp
+ *  @brief Apply functions to tuples and access elements by runtime index.
+ */
+
 #include <stlab/algorithm/config.hpp>
 
 #include <cstddef>

@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_IDENTITY_ELEMENT_HPP
 #define STLAB_ALGORITHM_IDENTITY_ELEMENT_HPP
 
+/*! @file identity_element.hpp
+ *  @brief Identity elements for binary operations.
+ */
+
 #include <functional>
 #include <stlab/algorithm/config.hpp>
 

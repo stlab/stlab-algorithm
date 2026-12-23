@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_REDUCE_HPP
 #define STLAB_ALGORITHM_REDUCE_HPP
 
+/*! @file reduce.hpp
+ *  @brief Reduce sequences and accumulate values in binary-counter slots.
+ */
+
 #include <concepts>
 #include <functional>
 #include <iterator>

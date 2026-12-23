@@ -6,10 +6,15 @@
 #ifndef STLAB_ALGORITHM_ROTATE_HPP
 #define STLAB_ALGORITHM_ROTATE_HPP
 
+/*! @file rotate.hpp
+ *  @brief Rotate a range and return both boundaries.
+ */
+
 #include <algorithm>
 #include <iterator>
 #include <ranges>
 #include <stlab/algorithm/config.hpp>
+#include <stlab/algorithm/reverse_until.hpp>
 #include <utility>
 
 namespace stlab {
@@ -27,10 +32,41 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 template <std::forward_iterator I, std::sentinel_for<I> S>
     requires std::permutable<I>
 constexpr std::pair<I, I> rotate(I first, I middle, S last) {
-    auto left_size = std::ranges::distance(first, middle);
-    auto right_size = std::ranges::distance(middle, last);
-    auto new_middle = std::ranges::rotate(first, middle, last).begin();
-    return left_size <= right_size ? std::pair{middle, new_middle} : std::pair{new_middle, middle};
+    if (first == middle) return {first, std::ranges::next(first, last)};
+    if (middle == last) return {first, middle};
+
+    if constexpr (std::bidirectional_iterator<I> && std::same_as<I, S>) {
+        std::ranges::reverse(first, middle);
+        std::ranges::reverse(middle, last);
+        auto result = stlab::reverse_until(first, middle, last);
+        std::ranges::reverse(result.first, result.second);
+        return result;
+    } else {
+        auto old_middle = middle;
+        auto next = middle;
+        bool passed_old_middle = false;
+        do {
+            std::ranges::iter_swap(first, next);
+            ++first;
+            ++next;
+            if (first == old_middle) passed_old_middle = true;
+            if (first == middle) middle = next;
+        } while (next != last);
+
+        auto new_middle = first;
+        next = middle;
+        while (next != last) {
+            std::ranges::iter_swap(first, next);
+            ++first;
+            ++next;
+            if (first == middle)
+                middle = next;
+            else if (next == last)
+                next = middle;
+        }
+        return passed_old_middle ? std::pair{old_middle, new_middle} :
+                                   std::pair{new_middle, old_middle};
+    }
 }
 
 /// Rotates a borrowed range using the iterator overload's contract.

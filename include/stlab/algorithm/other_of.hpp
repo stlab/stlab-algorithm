@@ -6,10 +6,17 @@
 #ifndef STLAB_ALGORITHM_OTHER_OF_HPP
 #define STLAB_ALGORITHM_OTHER_OF_HPP
 
+/*! @file other_of.hpp
+ *  @brief Select the other of two elements.
+ */
+
+#include <array>
 #include <concepts>
 #include <functional>
 #include <stlab/algorithm/config.hpp>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
@@ -18,18 +25,18 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
  *  @{
  */
 
-/// Returns the other member of a pair, borrowing that member from pair.
+/// Borrows the other of the first two elements accessible with `std::get`.
 ///
-/// Pred is an equivalence relation and x matches at least one member. If both
+/// Pred is an equivalence relation and x matches at least one element. If both
 /// match, returns the second. Example: `other_of(pair, pair.first)` returns pair.second.
 template <class P, class T, class C = std::equal_to<>>
     requires requires(P& pair, const T& x, C& pred) {
-        requires std::same_as<decltype((pair.first)), decltype((pair.second))>;
-        requires std::is_lvalue_reference_v<decltype((pair.first))>;
-        { std::invoke(pred, pair.first, x) } -> std::convertible_to<bool>;
+        requires std::same_as<decltype(std::get<0>(pair)), decltype(std::get<1>(pair))>;
+        requires std::is_lvalue_reference_v<decltype(std::get<0>(pair))>;
+        { std::invoke(pred, std::get<0>(pair), x) } -> std::convertible_to<bool>;
     }
 constexpr decltype(auto) other_of(P& pair, const T& x, C pred = {}) {
-    return (std::invoke(pred, pair.first, x) ? pair.second : pair.first);
+    return (std::invoke(pred, std::get<0>(pair), x) ? std::get<1>(pair) : std::get<0>(pair));
 }
 
 /** @} */

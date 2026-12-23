@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_CLAMP_HPP
 #define STLAB_ALGORITHM_CLAMP_HPP
 
+/*! @file clamp.hpp
+ *  @brief Select references within ordered or unordered bounds.
+ */
+
 #include <concepts>
 #include <functional>
 #include <stlab/algorithm/config.hpp>

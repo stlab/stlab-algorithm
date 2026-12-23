@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_NUMERIC_HPP
 #define STLAB_ALGORITHM_NUMERIC_HPP
 
+/*! @file numeric.hpp
+ *  @brief Find the largest signed adjacent difference.
+ */
+
 #include <concepts>
 #include <iterator>
 #include <ranges>

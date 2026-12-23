@@ -1,6 +1,10 @@
 #ifndef STLAB_ALGORITHM_CONFIG_HPP
 #define STLAB_ALGORITHM_CONFIG_HPP
 
+/*! @file config.hpp
+ *  @brief Version macros and inline namespace configuration.
+ */
+
 #define STLAB_ALGORITHM_VERSION_MAJOR() @PROJECT_VERSION_MAJOR@
 #define STLAB_ALGORITHM_VERSION_MINOR() @PROJECT_VERSION_MINOR@
 #define STLAB_ALGORITHM_VERSION_PATCH() @PROJECT_VERSION_PATCH@

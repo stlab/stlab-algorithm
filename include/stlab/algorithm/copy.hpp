@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_COPY_HPP
 #define STLAB_ALGORITHM_COPY_HPP
 
+/*! @file copy.hpp
+ *  @brief Copy bounded ranges or sentinel-terminated sequences.
+ */
+
 #include <concepts>
 #include <iterator>
 #include <ranges>

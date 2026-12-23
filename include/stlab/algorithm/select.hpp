@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_SELECT_HPP
 #define STLAB_ALGORITHM_SELECT_HPP
 
+/*! @file select.hpp
+ *  @brief Select stable references from two or three values.
+ */
+
 #include <concepts>
 #include <functional>
 #include <stlab/algorithm/config.hpp>

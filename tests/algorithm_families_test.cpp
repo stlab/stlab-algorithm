@@ -10,6 +10,7 @@ namespace stlab::detail {
 inline constexpr bool algorithm_family_namespace_probe = true;
 }
 
+#include <stlab/algorithm/advance_to_first_position.hpp>
 #include <stlab/algorithm/binary_search.hpp>
 #include <stlab/algorithm/clamp.hpp>
 #include <stlab/algorithm/copy.hpp>
@@ -25,6 +26,7 @@ inline constexpr bool algorithm_family_namespace_probe = true;
 #include <stlab/algorithm/reduce.hpp>
 #include <stlab/algorithm/rotate.hpp>
 #include <stlab/algorithm/select.hpp>
+#include <stlab/algorithm/slide.hpp>
 #include <stlab/algorithm/sorted.hpp>
 
 static_assert(stlab::detail::algorithm_family_namespace_probe);
@@ -34,9 +36,12 @@ static_assert(stlab::detail::algorithm_family_namespace_probe);
 #include <forward_list>
 #include <functional>
 #include <iterator>
+#include <list>
+#include <numeric>
 #include <ranges>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -62,6 +67,58 @@ struct mutable_left_plus {
 
 struct mutable_left_or {
     bool operator()(bool& left, const bool& right) const { return left || right; }
+};
+
+struct slide_value {
+    int value;
+    int* moves;
+
+    slide_value(int value, int& moves) : value(value), moves(&moves) {}
+    slide_value(const slide_value&) = delete;
+    slide_value& operator=(const slide_value&) = delete;
+    slide_value(slide_value&& other) noexcept : value(other.value), moves(other.moves) { ++*moves; }
+    slide_value& operator=(slide_value&& other) noexcept {
+        value = other.value;
+        moves = other.moves;
+        ++*moves;
+        return *this;
+    }
+};
+
+struct counted_forward_iterator {
+    using value_type = int;
+    using difference_type = std::ptrdiff_t;
+    using iterator_concept = std::forward_iterator_tag;
+
+    int* current{};
+    std::size_t* increments{};
+
+    int& operator*() const { return *current; }
+    counted_forward_iterator& operator++() {
+        ++current;
+        ++*increments;
+        return *this;
+    }
+    counted_forward_iterator operator++(int) {
+        auto result = *this;
+        ++*this;
+        return result;
+    }
+    friend bool operator==(counted_forward_iterator a, counted_forward_iterator b) {
+        return a.current == b.current;
+    }
+};
+
+struct counted_forward_sentinel {
+    int* end{};
+    friend bool operator==(counted_forward_iterator i, counted_forward_sentinel s) {
+        return i.current == s.end;
+    }
+};
+
+struct pointer_sentinel {
+    int* end{};
+    friend bool operator==(int* i, pointer_sentinel s) { return i == s.end; }
 };
 
 struct bool_proxy {
@@ -148,8 +205,24 @@ concept can_find_range = requires(R&& r) { stlab::find_range(std::forward<R>(r),
 template <class R>
 concept can_rotate = requires(R&& r) { stlab::rotate(std::forward<R>(r), std::ranges::begin(r)); };
 
+template <class R>
+concept can_slide = requires(R&& r) {
+    stlab::slide(std::forward<R>(r),
+                 std::ranges::subrange(std::ranges::begin(r), std::ranges::end(r)),
+                 std::ranges::begin(r));
+};
+
+template <class R>
+concept can_slide_subrange =
+    requires(R&& r) { stlab::slide(std::forward<R>(r), std::ranges::begin(r)); };
+
 static_assert(!can_binary_find<std::vector<int>>);
 static_assert(can_binary_find<std::vector<int>&>);
+static_assert(!can_slide<std::vector<int>>);
+static_assert(can_slide<std::vector<int>&>);
+static_assert(!can_slide_subrange<std::vector<int>>);
+static_assert(can_slide_subrange<std::vector<int>&>);
+static_assert(!can_slide_subrange<std::forward_list<int>&>);
 static_assert(!can_find_range<std::vector<int>>);
 static_assert(!can_rotate<std::vector<int>>);
 static_assert(std::random_access_iterator<short_difference_iterator<int>>);
@@ -255,6 +328,40 @@ TEST_CASE("find helpers identify the first maximal matching run") {
     CHECK(*stlab::find_not(view, 1) == 4);
 }
 
+TEST_CASE("find_range_if tests each element only once") {
+    std::array values{1, 2, 2, 3};
+    int calls = 0;
+    auto result = stlab::find_range_if(values, [&](int value) {
+        ++calls;
+        return value == 2;
+    });
+    CHECK(result == std::pair{values.begin() + 1, values.begin() + 3});
+    CHECK(calls == 4);
+}
+
+TEST_CASE("binary_find retains the end found while measuring an unsized range") {
+    std::array<int, 128> values;
+    std::iota(values.begin(), values.end(), 0);
+    std::size_t increments = 0;
+    counted_forward_iterator first{values.data(), &increments};
+    auto result =
+        stlab::binary_find(first, counted_forward_sentinel{values.data() + values.size()}, -1);
+    CHECK(result.current == values.data() + values.size());
+    CHECK(increments <= 2 * values.size());
+}
+
+TEST_CASE("binary_find handles hits and misses with a distinct unsized sentinel") {
+    std::array values{1, 2, 2, 4};
+    std::size_t increments = 0;
+    counted_forward_iterator first{values.data(), &increments};
+    counted_forward_sentinel last{values.data() + values.size()};
+    CHECK(stlab::binary_find(first, last, 2).current == values.data() + 1);
+    CHECK(stlab::binary_find(first, last, 3).current == values.data() + values.size());
+    CHECK(stlab::binary_find(first, last, 5).current == values.data() + values.size());
+    CHECK(stlab::binary_find(first, counted_forward_sentinel{values.data()}, 1).current ==
+          values.data());
+}
+
 TEST_CASE("find helpers preserve mutable element references") {
     std::array values{mutable_equal{1}, mutable_equal{2}, mutable_equal{2}, mutable_equal{3}};
     CHECK(stlab::find_not(values, 1) == values.begin() + 1);
@@ -297,6 +404,19 @@ TEST_CASE("iota returns its next value and identities and other_of retain their 
     std::pair pair{2, 3};
     CHECK(&stlab::other_of(pair, 2) == &pair.second);
     CHECK(&stlab::other_of(pair, 3, std::equal_to<>{}) == &pair.first);
+}
+
+TEST_CASE("other_of borrows the opposite element of a tuple or array") {
+    std::tuple values{2, 3};
+    CHECK(&stlab::other_of(values, 2) == &std::get<1>(values));
+    stlab::other_of(values, 3) = 4;
+    CHECK(std::get<0>(values) == 4);
+
+    const std::tuple equal_values{5, 5};
+    CHECK(&stlab::other_of(equal_values, 5) == &std::get<1>(equal_values));
+
+    std::array array{6, 7};
+    CHECK(&stlab::other_of(array, 7) == &array[0]);
 }
 
 TEST_CASE("stable reference selection preserves identity across every key arrangement") {
@@ -438,6 +558,187 @@ TEST_CASE("rotate returns old and new middle positions in sequence order for for
             stlab::iota(expected, 0);
             std::ranges::rotate(expected, expected.begin() + split);
             CHECK(std::ranges::equal(values, expected));
+        }
+}
+
+TEST_CASE("advance_to_first_position stops at the earliest reachable position") {
+    std::array values{0, 1, 2, 3, 4};
+    std::size_t increments = 0;
+    counted_forward_iterator current{values.data() + 1, &increments};
+    counted_forward_iterator earlier{values.data(), &increments};
+    counted_forward_iterator later{values.data() + 4, &increments};
+    counted_forward_iterator nearest{values.data() + 3, &increments};
+    auto result = stlab::advance_to_first_position(current, earlier, later, nearest);
+    CHECK(current.current == values.data() + 1);
+    CHECK(result == nearest);
+    CHECK(increments == 2);
+
+    current = result;
+    current = stlab::advance_to_first_position(current, later, current, nearest);
+    CHECK(current == nearest);
+    CHECK(increments == 2);
+
+    current = stlab::advance_to_first_position(current, later);
+    CHECK(current == later);
+    CHECK(increments == 3);
+
+    counted_forward_iterator end{values.data() + values.size(), &increments};
+    current = stlab::advance_to_first_position(current, end);
+    CHECK(current == end);
+    CHECK(increments == 4);
+
+    result = stlab::advance_to_first_position(
+        counted_forward_iterator{values.data() + 4, &increments}, end);
+    CHECK(result == end);
+    CHECK(increments == 5);
+}
+
+TEST_CASE("slide moves each subrange to every position and returns its new bounds") {
+    constexpr int n = 6;
+    for (int first = 0; first <= n; ++first)
+        for (int last = first; last <= n; ++last)
+            for (int position = 0; position <= n; ++position) {
+                std::vector<int> expected(n);
+                std::iota(expected.begin(), expected.end(), 0);
+                auto result_first = first;
+                if (position < first || position > last) {
+                    std::vector<int> selected(expected.begin() + first, expected.begin() + last);
+                    expected.erase(expected.begin() + first, expected.begin() + last);
+                    result_first = position < first ? position : position - (last - first);
+                    expected.insert(expected.begin() + result_first, selected.begin(),
+                                    selected.end());
+                }
+
+                auto check = [&](auto& values) {
+                    auto begin = values.begin();
+                    auto result = stlab::slide(
+                        values,
+                        std::ranges::subrange(std::next(begin, first), std::next(begin, last)),
+                        std::next(begin, position));
+                    CHECK(std::ranges::equal(values, expected));
+                    CHECK(std::distance(values.begin(), result.begin()) == result_first);
+                    CHECK(std::distance(values.begin(), result.end()) ==
+                          result_first + last - first);
+                };
+                std::vector<int> random_access(n);
+                std::iota(random_access.begin(), random_access.end(), 0);
+                std::forward_list<int> forward(random_access.begin(), random_access.end());
+                std::list<int> bidirectional(random_access.begin(), random_access.end());
+                check(random_access);
+                check(forward);
+                check(bidirectional);
+
+                std::iota(random_access.begin(), random_access.end(), 0);
+                auto result =
+                    stlab::slide(random_access.begin() + first, random_access.begin() + last,
+                                 random_access.begin() + position);
+                CHECK(random_access == expected);
+                CHECK(result.begin() == random_access.begin() + result_first);
+                CHECK(result.end() == random_access.begin() + result_first + (last - first));
+
+                std::iota(random_access.begin(), random_access.end(), 0);
+                auto result_from_subrange =
+                    stlab::slide(std::ranges::subrange(random_access.begin() + first,
+                                                       random_access.begin() + last),
+                                 random_access.begin() + position);
+                CHECK(random_access == expected);
+                CHECK(result_from_subrange.begin() == random_access.begin() + result_first);
+                CHECK(result_from_subrange.end() ==
+                      random_access.begin() + result_first + (last - first));
+            }
+}
+
+TEST_CASE("slide accepts a random-access subrange with a distinct sentinel") {
+    std::array values{0, 1, 2, 3, 4};
+    auto selected = std::ranges::subrange(values.data() + 1, pointer_sentinel{values.data() + 3});
+    auto result = stlab::slide(selected, values.data() + 5);
+    CHECK(values == std::array{0, 3, 4, 1, 2});
+    CHECK(result.begin() == values.data() + 3);
+    CHECK(result.end() == values.data() + 5);
+}
+
+TEST_CASE("slide does not move elements when the position lies in the subrange") {
+    int moves = 0;
+    std::array values{slide_value{0, moves}, slide_value{1, moves}, slide_value{2, moves},
+                      slide_value{3, moves}};
+    for (int position = 1; position <= 3; ++position) {
+        auto result =
+            stlab::slide(values.begin() + 1, values.begin() + 3, values.begin() + position);
+        CHECK(result.begin() == values.begin() + 1);
+        CHECK(result.end() == values.begin() + 3);
+        auto subrange = std::ranges::subrange(values.begin() + 1, values.begin() + 3);
+        auto range_result = stlab::slide(subrange, values.begin() + position);
+        CHECK(range_result.begin() == values.begin() + 1);
+        CHECK(range_result.end() == values.begin() + 3);
+    }
+    CHECK(moves == 0);
+    auto result = stlab::slide(values.begin() + 1, values.begin() + 3, values.begin());
+    CHECK(result.begin() == values.begin());
+    CHECK(result.end() == values.begin() + 2);
+    CHECK(values[0].value == 1);
+    CHECK(values[1].value == 2);
+    CHECK(values[2].value == 0);
+    CHECK(values[3].value == 3);
+}
+
+TEST_CASE("slide accepts a forward range with a distinct sentinel") {
+    std::array values{0, 1, 2, 3, 4};
+    std::size_t increments = 0;
+    counted_forward_iterator first{values.data(), &increments};
+    auto range =
+        std::ranges::subrange(first, counted_forward_sentinel{values.data() + values.size()});
+    auto selected = std::ranges::subrange(counted_forward_iterator{values.data() + 1, &increments},
+                                          counted_forward_iterator{values.data() + 3, &increments});
+    auto result =
+        stlab::slide(range, selected, counted_forward_iterator{values.data() + 5, &increments});
+    CHECK(values == std::array{0, 3, 4, 1, 2});
+    CHECK(result.begin().current == values.data() + 3);
+    CHECK(result.end().current == values.data() + 5);
+}
+
+TEST_CASE("rotate avoids a separate length scan for forward iterators") {
+    std::array<int, 128> values;
+    std::iota(values.begin(), values.end(), 0);
+    std::size_t increments = 0;
+    counted_forward_iterator first{values.data(), &increments};
+    counted_forward_iterator middle{values.data() + 64, &increments};
+
+    auto result = stlab::rotate(first, middle, counted_forward_sentinel{values.data() + 128});
+
+    CHECK(result.first.current == values.data() + 64);
+    CHECK(result.second.current == values.data() + 64);
+    CHECK(increments <= 192);
+    CHECK(values.front() == 64);
+    CHECK(values.back() == 63);
+}
+
+TEST_CASE("rotate handles every small split with distinct sentinels and bidirectional iterators") {
+    for (int size = 0; size != 16; ++size)
+        for (int split = 0; split <= size; ++split) {
+            std::vector<int> expected(static_cast<std::size_t>(size));
+            std::iota(expected.begin(), expected.end(), 0);
+            std::array<int, 16> values{};
+            std::ranges::copy(expected, values.begin());
+            std::list<int> bidirectional(expected.begin(), expected.end());
+            std::ranges::rotate(expected, expected.begin() + split);
+
+            std::size_t increments = 0;
+            counted_forward_iterator first{values.data(), &increments};
+            auto result =
+                stlab::rotate(first, counted_forward_iterator{values.data() + split, &increments},
+                              counted_forward_sentinel{values.data() + size});
+            CHECK(result.first.current == values.data() + std::min(split, size - split));
+            CHECK(result.second.current == values.data() + std::max(split, size - split));
+            CHECK(std::ranges::equal(std::ranges::subrange(values.begin(), values.begin() + size),
+                                     expected));
+
+            auto bidirectional_result =
+                stlab::rotate(bidirectional, std::next(bidirectional.begin(), split));
+            CHECK(std::distance(bidirectional.begin(), bidirectional_result.first) ==
+                  std::min(split, size - split));
+            CHECK(std::distance(bidirectional.begin(), bidirectional_result.second) ==
+                  std::max(split, size - split));
+            CHECK(std::ranges::equal(bidirectional, expected));
         }
 }
 

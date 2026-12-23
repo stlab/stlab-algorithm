@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_SORT_HPP
 #define STLAB_ALGORITHM_SORT_HPP
 
+/*! @file sort.hpp
+ *  @brief Sort containers and remove equivalent elements.
+ */
+
 #include <algorithm>
 #include <functional>
 #include <ranges>

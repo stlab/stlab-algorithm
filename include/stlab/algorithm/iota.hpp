@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_IOTA_HPP
 #define STLAB_ALGORITHM_IOTA_HPP
 
+/*! @file iota.hpp
+ *  @brief Fill a range with successive values and return the next value.
+ */
+
 #include <concepts>
 #include <iterator>
 #include <ranges>

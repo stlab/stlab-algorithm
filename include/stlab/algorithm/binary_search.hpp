@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_BINARY_SEARCH_HPP
 #define STLAB_ALGORITHM_BINARY_SEARCH_HPP
 
+/*! @file binary_search.hpp
+ *  @brief Find equivalent elements in sorted ranges.
+ */
+
 #include <algorithm>
 #include <functional>
 #include <iterator>
@@ -33,9 +37,21 @@ template <std::forward_iterator I,
           class P = std::identity>
     requires std::indirect_strict_weak_order<C, const T*, std::projected<I, P>>
 constexpr I binary_find(I first, S last, const T& value, C comp = {}, P proj = {}) {
-    auto result = std::ranges::lower_bound(first, last, value, comp, proj);
-    if (result != last && !std::invoke(comp, value, std::invoke(proj, *result))) return result;
-    return std::ranges::next(result, last);
+    if constexpr (std::assignable_from<I&, S> || std::sized_sentinel_for<S, I>) {
+        auto result = std::ranges::lower_bound(first, last, value, comp, proj);
+        if (result != last && !std::invoke(comp, value, std::invoke(proj, *result))) return result;
+        return std::ranges::next(result, last);
+    } else {
+        auto end = first;
+        std::iter_difference_t<I> count = 0;
+        for (; end != last; ++end)
+            ++count;
+        auto range =
+            std::ranges::subrange<I, I, std::ranges::subrange_kind::sized>(first, end, count);
+        auto result = std::ranges::lower_bound(range, value, comp, proj);
+        if (result != end && !std::invoke(comp, value, std::invoke(proj, *result))) return result;
+        return end;
+    }
 }
 
 /// Searches a borrowed range with the iterator overload's ordering and complexity.

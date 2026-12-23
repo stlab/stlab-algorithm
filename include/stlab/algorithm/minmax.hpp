@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_MINMAX_HPP
 #define STLAB_ALGORITHM_MINMAX_HPP
 
+/*! @file minmax.hpp
+ *  @brief Select stable minimum and maximum references.
+ */
+
 #include <concepts>
 #include <functional>
 #include <stlab/algorithm/config.hpp>

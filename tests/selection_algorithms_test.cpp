@@ -162,7 +162,7 @@ struct index_proxy_iterator {
         return left.value == right.value;
     }
     friend bool operator!=(index_proxy_iterator left, index_proxy_iterator right) {
-        return left.value != right.value;
+        return !(left == right);
     }
 };
 
@@ -222,6 +222,16 @@ struct counted_iterator {
     friend bool operator==(counted_iterator a, counted_iterator b) {
         return a.current == b.current;
     }
+};
+
+struct counted_selection {
+    counted_iterator first;
+    counted_iterator last;
+    bool initial{};
+
+    counted_iterator begin() const { return first; }
+    counted_iterator end() const { return last; }
+    bool start_selected() const { return initial; }
 };
 
 /// Counts all boundary access, traversal, comparison, and selection-state queries.
@@ -305,6 +315,62 @@ struct descending {
 };
 
 } // namespace
+
+TEST_CASE("is_selected counts boundary parity without a second scan") {
+    std::array<int, 128> boundaries;
+    std::iota(boundaries.begin(), boundaries.end(), 0);
+    std::size_t increments = 0;
+    counted_selection s{{boundaries.data(), &increments},
+                        {boundaries.data() + boundaries.size(), &increments}};
+    int comparisons = 0;
+    CHECK_FALSE(stlab::is_selected(s, 128, [&](int left, int right) {
+        ++comparisons;
+        return left < right;
+    }));
+    CHECK(increments <= 2 * boundaries.size());
+    CHECK(comparisons <= 8);
+}
+
+TEST_CASE("selection_size uses boundaries without traversing sized input") {
+    std::array<int, 128> values{};
+    std::size_t increments = 0;
+    using range_type = std::ranges::subrange<counted_iterator, counted_iterator,
+                                             std::ranges::subrange_kind::sized>;
+    auto range =
+        range_type(counted_iterator{values.data(), &increments},
+                   counted_iterator{values.data() + values.size(), &increments}, values.size());
+    selection<> s{1, 3, 4};
+    CHECK(stlab::selection_size(s, range) == 126);
+    CHECK(increments == 0);
+}
+
+TEST_CASE("selection counts and states agree for all small boundary streams") {
+    constexpr int n = 5;
+    std::array<int, n> sized{};
+    std::forward_list<int> unsized(n);
+    for (unsigned mask = 0; mask != (1u << (n + 1)); ++mask)
+        for (bool initial : {false, true}) {
+            auto s = make_selection(mask, n + 1, initial);
+            int expected = 0;
+            for (int i = 0; i != n; ++i) {
+                const bool state = selected(s, static_cast<std::size_t>(i));
+                expected += state;
+                CHECK(stlab::is_selected(s, static_cast<std::size_t>(i)) == state);
+            }
+            CHECK(stlab::selection_size(s, sized) == expected);
+            CHECK(stlab::selection_size(s, unsized) == expected);
+        }
+}
+
+TEST_CASE("is_selected respects descending boundary order") {
+    int boundaries[]{8, 5, 2};
+    std::size_t increments = 0;
+    counted_selection s{{boundaries, &increments}, {boundaries + 3, &increments}};
+    CHECK_FALSE(stlab::is_selected(s, 9, std::greater<>{}));
+    CHECK(stlab::is_selected(s, 8, std::greater<>{}));
+    CHECK_FALSE(stlab::is_selected(s, 5, std::greater<>{}));
+    CHECK(stlab::is_selected(s, 1, std::greater<>{}));
+}
 
 TEST_CASE("selection Boolean operations follow truth tables for all small streams") {
     for (unsigned a = 0; a != 16; ++a)

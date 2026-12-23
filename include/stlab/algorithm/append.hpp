@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_APPEND_HPP
 #define STLAB_ALGORITHM_APPEND_HPP
 
+/*! @file append.hpp
+ *  @brief Append ranges to containers.
+ */
+
 #include <iterator>
 #include <ranges>
 #include <stlab/algorithm/config.hpp>

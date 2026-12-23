@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_FILTER_HPP
 #define STLAB_ALGORITHM_FILTER_HPP
 
+/*! @file filter.hpp
+ *  @brief Transform input elements while threading an output state.
+ */
+
 #include <concepts>
 #include <functional>
 #include <iterator>

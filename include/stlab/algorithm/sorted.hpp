@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_SORTED_HPP
 #define STLAB_ALGORITHM_SORTED_HPP
 
+/*! @file sorted.hpp
+ *  @brief Check ranges for strict sortedness.
+ */
+
 #include <algorithm>
 #include <functional>
 #include <iterator>

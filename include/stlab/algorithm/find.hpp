@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_FIND_HPP
 #define STLAB_ALGORITHM_FIND_HPP
 
+/*! @file find.hpp
+ *  @brief Find unequal elements and matching runs.
+ */
+
 #include <algorithm>
 #include <concepts>
 #include <functional>
@@ -51,7 +55,8 @@ constexpr auto find_not(R&& range, const T& value) -> std::ranges::iterator_t<R>
 template <std::forward_iterator I, std::sentinel_for<I> S, std::indirect_unary_predicate<I> P>
 constexpr std::pair<I, I> find_range_if(I first, S last, P pred) {
     first = std::ranges::find_if(first, last, std::ref(pred));
-    auto end = std::ranges::find_if_not(first, last, std::ref(pred));
+    if (first == last) return {first, first};
+    auto end = std::ranges::find_if_not(std::ranges::next(first), last, std::ref(pred));
     return {first, end};
 }
 

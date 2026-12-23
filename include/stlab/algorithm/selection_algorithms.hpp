@@ -8,6 +8,10 @@
 #ifndef STLAB_ALGORITHM_SELECTION_ALGORITHMS_HPP
 #define STLAB_ALGORITHM_SELECTION_ALGORITHMS_HPP
 
+/*! @file selection_algorithms.hpp
+ *  @brief Combine and apply boundary selections.
+ */
+
 #include <stlab/algorithm/config.hpp>
 
 #include <algorithm>
@@ -399,12 +403,26 @@ bool selection_includes(X&& x, Y&& y, C comp = {}) {
 }
 
 /// Returns the number of selected elements; see the shared example.
-/// Boundaries are strictly increasing offsets in [0,N]. Takes O(N+B) time.
+/// Boundaries are strictly increasing offsets in [0,N]. Takes O(N+B) time, or O(B) for a sized
+/// input range, where N is the input length and B is the number of boundaries.
 template <offset_selection S, std::ranges::input_range R>
 auto selection_size(S&& selection, R&& range) -> std::ranges::range_difference_t<R> {
     std::ranges::range_difference_t<R> result = 0;
-    auto count = [&](auto&&, bool inside) { result += inside; };
-    selection_detail::visit(selection, range, count);
+    if constexpr (std::ranges::sized_range<R>) {
+        using difference_type = std::ranges::range_difference_t<R>;
+        difference_type previous = 0;
+        bool inside = selection.start_selected();
+        for (auto&& boundary : selection) {
+            auto position = static_cast<difference_type>(boundary);
+            if (inside) result += position - previous;
+            previous = position;
+            inside = !inside;
+        }
+        if (inside) result += static_cast<difference_type>(std::ranges::size(range)) - previous;
+    } else {
+        auto count = [&](auto&&, bool inside) { result += inside; };
+        selection_detail::visit(selection, range, count);
+    }
     return result;
 }
 
@@ -413,9 +431,21 @@ auto selection_size(S&& selection, R&& range) -> std::ranges::range_difference_t
 template <selection_range S, class Index, class C = std::less<>>
     requires std::strict_weak_order<C&, Index, std::ranges::range_reference_t<S>>
 bool is_selected(S&& selection, const Index& index, C comp = {}) {
-    const auto first = std::ranges::begin(selection);
-    const auto bound = std::ranges::upper_bound(selection, index, std::move(comp));
-    return bool(selection.start_selected()) != (std::ranges::distance(first, bound) % 2 != 0);
+    auto first = std::ranges::begin(selection);
+    auto count = std::ranges::distance(selection);
+    bool inside = selection.start_selected();
+    while (count != 0) {
+        auto half = count / 2;
+        auto middle = std::ranges::next(first, half);
+        if (!std::invoke(comp, index, *middle)) {
+            first = ++middle;
+            count -= half + 1;
+            if ((half + 1) % 2 != 0) inside = !inside;
+        } else {
+            count = half;
+        }
+    }
+    return inside;
 }
 
 /// Copies selected elements in range order and returns advanced output; see the shared example.

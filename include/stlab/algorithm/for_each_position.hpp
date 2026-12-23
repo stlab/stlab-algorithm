@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_FOR_EACH_POSITION_HPP
 #define STLAB_ALGORITHM_FOR_EACH_POSITION_HPP
 
+/*! @file for_each_position.hpp
+ *  @brief Apply a function to each iterator position.
+ */
+
 #include <concepts>
 #include <functional>
 #include <iterator>

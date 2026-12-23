@@ -6,6 +6,10 @@
 #ifndef STLAB_ALGORITHM_GATHER_HPP
 #define STLAB_ALGORITHM_GATHER_HPP
 
+/*! @file gather.hpp
+ *  @brief Gather matching elements around a pivot.
+ */
+
 #include <algorithm>
 #include <functional>
 #include <iterator>

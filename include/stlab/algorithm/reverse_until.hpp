@@ -7,6 +7,10 @@
 #ifndef STLAB_ALGORITHM_REVERSE_UNTIL_HPP
 #define STLAB_ALGORITHM_REVERSE_UNTIL_HPP
 
+/*! @file reverse_until.hpp
+ *  @brief Reverse opposite elements until a bound reaches a middle position.
+ */
+
 #include <stlab/algorithm/config.hpp>
 
 #include <iterator>
