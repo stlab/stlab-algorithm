@@ -71,29 +71,104 @@ concept selection_result =
         s.push_back(boundary);
     };
 
-/// Appends transitions of pred(this_inside, other_inside) while the first state toggles.
-///
-/// The boundaries are strictly ordered and output does not overwrite unread input.
-/// Takes O(B) predicate calls and increments for B boundaries. See the shared example.
-template <std::input_iterator I, std::sentinel_for<I> S, class O, class P>
-    requires std::indirectly_copyable<I, O> && std::predicate<P&, bool, bool>
-O selection_operation_remainder(
-    I first, S last, O output, bool this_inside, bool other_inside, P pred) {
-    bool previous = std::invoke(pred, this_inside, other_inside);
-    for (; first != last; ++first) {
-        this_inside = !this_inside;
-        const bool current = std::invoke(pred, this_inside, other_inside);
-        if (previous != current) *output++ = *first;
-        previous = current;
-    }
-    return output;
+/// Membership before the first boundary, or after a processed boundary.
+/// Example: selected with no boundaries represents the universal selection.
+enum class selection_state {
+    unselected, ///< The region is not selected.
+    selected    ///< The region is selected.
+};
+
+/// Advanced output and operand/result states of a selection combination.
+/// The states can initialize a subsequent combination of boundary-stream suffixes.
+template <class O>
+struct selection_combine_result {
+    O out;                         ///< Advanced transition output.
+    selection_state left_state;    ///< Final left membership.
+    selection_state right_state;   ///< Final right membership.
+    selection_state initial_state; ///< Initial result membership.
+    selection_state final_state;   ///< Final result membership.
+};
+
+namespace selection_detail {
+
+/// Converts Boolean membership to an explicit selection state.
+constexpr selection_state state(bool selected) {
+    return selected ? selection_state::selected : selection_state::unselected;
 }
 
-/// Appends the transitions of pred(left_state, right_state) and returns advanced output.
+/// Observes a range's initial membership, or uses the state of a plain boundary range.
+template <class R>
+selection_state initial_state(R& range, selection_state fallback) {
+    if constexpr (requires {
+                      { range.start_selected() } -> std::convertible_to<bool>;
+                  })
+        return state(bool(range.start_selected()));
+    else
+        return fallback;
+}
+
+/// Visits merged transitions until visit returns false, updating both memberships.
+///
+/// Boundaries are strictly ordered by comp. Equivalent boundaries toggle together.
+/// Takes O(B1+B2) comparisons/increments and visits, with constant auxiliary space.
+template <class I1, class S1, class I2, class S2, class C, class F>
+bool sweep(I1& left,
+           S1 left_last,
+           I2& right,
+           S2 right_last,
+           bool& left_inside,
+           bool& right_inside,
+           C& comp,
+           F& visit) {
+    while (left != left_last || right != right_last) {
+        if (right == right_last || (left != left_last && std::invoke(comp, *left, *right))) {
+            left_inside = !left_inside;
+            if (!std::invoke(visit, *left)) return false;
+            ++left;
+        } else if (left == left_last || std::invoke(comp, *right, *left)) {
+            right_inside = !right_inside;
+            if (!std::invoke(visit, *right)) return false;
+            ++right;
+        } else {
+            left_inside = !left_inside;
+            right_inside = !right_inside;
+            if (!std::invoke(visit, *left)) return false;
+            ++left;
+            ++right;
+        }
+    }
+    return true;
+}
+
+/// Tests all or any merged regions, including the initial and final regions.
+/// Takes O(B1+B2) comparisons/increments and predicate calls, stopping on a decisive region.
+template <class I1, class S1, class I2, class S2, class P, class C>
+bool test(I1 left,
+          S1 left_last,
+          I2 right,
+          S2 right_last,
+          P& pred,
+          C& comp,
+          selection_state left_state,
+          selection_state right_state,
+          bool all) {
+    bool a = left_state == selection_state::selected;
+    bool b = right_state == selection_state::selected;
+    if (bool(std::invoke(pred, a, b)) != all) return !all;
+    auto visit = [&](auto&&) { return bool(std::invoke(pred, a, b)) == all; };
+    return selection_detail::sweep(left, left_last, right, right_last, a, b, comp, visit) ? all :
+                                                                                            !all;
+}
+
+} // namespace selection_detail
+
+/// Appends transitions of pred(left_membership, right_membership) and returns their states.
 ///
 /// Inputs are strictly ordered by comp; output does not overwrite unread input.
-/// Equivalent boundaries toggle simultaneously. pred's operand order and its local
-/// state are preserved throughout. Takes O(B1+B2) calls/increments. See the shared example.
+/// Ordering-equivalent boundaries toggle simultaneously, without requiring equality
+/// or coordinate arithmetic. Preserves predicate operand order.
+/// Takes O(B1+B2) comparisons, predicate calls, and increments, and constant auxiliary space.
+/// Coordinate comparison/copy costs are additional. See the shared example.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
           std::input_iterator I2,
@@ -104,43 +179,64 @@ template <std::input_iterator I1,
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::predicate<P&, bool, bool> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-O selection_operation(I1 left,
-                      S1 left_last,
-                      I2 right,
-                      S2 right_last,
-                      O output,
-                      bool left_inside,
-                      bool right_inside,
-                      P pred,
-                      C comp) {
-    bool previous = std::invoke(pred, left_inside, right_inside);
-    while (left != left_last || right != right_last) {
-        if (right == right_last || (left != left_last && std::invoke(comp, *left, *right))) {
-            left_inside = !left_inside;
-            const bool current = std::invoke(pred, left_inside, right_inside);
-            if (previous != current) *output++ = *left;
-            previous = current;
-            ++left;
-        } else if (left == left_last || std::invoke(comp, *right, *left)) {
-            right_inside = !right_inside;
-            const bool current = std::invoke(pred, left_inside, right_inside);
-            if (previous != current) *output++ = *right;
-            previous = current;
-            ++right;
-        } else {
-            left_inside = !left_inside;
-            right_inside = !right_inside;
-            const bool current = std::invoke(pred, left_inside, right_inside);
-            if (previous != current) *output++ = *left;
-            previous = current;
-            ++left;
-            ++right;
+selection_combine_result<O> selection_combine(I1 left,
+                                              S1 left_last,
+                                              I2 right,
+                                              S2 right_last,
+                                              O output,
+                                              selection_state left_state,
+                                              selection_state right_state,
+                                              P pred,
+                                              C comp) {
+    bool left_inside = left_state == selection_state::selected;
+    bool right_inside = right_state == selection_state::selected;
+    const bool initial = std::invoke(pred, left_inside, right_inside);
+    bool previous = initial;
+    auto visit = [&](auto&& boundary) {
+        const bool current = std::invoke(pred, left_inside, right_inside);
+        if (previous != current) {
+            *output = std::forward<decltype(boundary)>(boundary);
+            ++output;
         }
-    }
-    return output;
+        previous = current;
+        return true;
+    };
+    selection_detail::sweep(left, left_last, right, right_last, left_inside, right_inside, comp,
+                            visit);
+    return {std::move(output), selection_detail::state(left_inside),
+            selection_detail::state(right_inside), selection_detail::state(initial),
+            selection_detail::state(previous)};
 }
 
-/// Appends union transitions; selection_operation's ordering, output, and cost contract applies.
+/// Combines boundary ranges; observes start_selected() when provided.
+/// Otherwise the explicit states apply. Iterator combination's contract and example apply.
+template <std::ranges::input_range R1,
+          std::ranges::input_range R2,
+          class O,
+          class P,
+          class C = std::less<>>
+    requires std::indirectly_copyable<std::ranges::iterator_t<R1>, O> &&
+             std::indirectly_copyable<std::ranges::iterator_t<R2>, O> &&
+             std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<R1>,
+                                    std::ranges::range_reference_t<R2>>
+selection_combine_result<O> selection_combine(
+    R1&& left,
+    R2&& right,
+    O output,
+    P pred,
+    C comp = {},
+    selection_state left_state = selection_state::unselected,
+    selection_state right_state = selection_state::unselected) {
+    return stlab::selection_combine(
+        std::ranges::begin(left), std::ranges::end(left), std::ranges::begin(right),
+        std::ranges::end(right), std::move(output),
+        selection_detail::initial_state(left, left_state),
+        selection_detail::initial_state(right, right_state), std::move(pred), std::move(comp));
+}
+
+/// Appends union transitions; selection_combine's ordering, output, and cost contract applies.
 /// Example: {1,3} union {2,4}, initially false, produces {1,4}.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
@@ -156,14 +252,15 @@ O selection_union(I1 first1,
                   S2 last2,
                   O output,
                   C comp = {},
-                  bool inside1 = false,
-                  bool inside2 = false) {
-    return stlab::selection_operation(std::move(first1), last1, std::move(first2), last2,
-                                      std::move(output), inside1, inside2, std::logical_or<>{},
-                                      std::move(comp));
+                  selection_state inside1 = selection_state::unselected,
+                  selection_state inside2 = selection_state::unselected) {
+    return stlab::selection_combine(std::move(first1), last1, std::move(first2), last2,
+                                    std::move(output), inside1, inside2, std::logical_or<>{},
+                                    std::move(comp))
+        .out;
 }
 
-/// Appends intersection transitions; selection_operation's ordering, output, and cost contract
+/// Appends intersection transitions; selection_combine's ordering, output, and cost contract
 /// applies. Example: {1,3} intersect {2,4}, initially false, produces {2,3}.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
@@ -179,14 +276,15 @@ O selection_intersection(I1 first1,
                          S2 last2,
                          O output,
                          C comp = {},
-                         bool inside1 = false,
-                         bool inside2 = false) {
-    return stlab::selection_operation(std::move(first1), last1, std::move(first2), last2,
-                                      std::move(output), inside1, inside2, std::logical_and<>{},
-                                      std::move(comp));
+                         selection_state inside1 = selection_state::unselected,
+                         selection_state inside2 = selection_state::unselected) {
+    return stlab::selection_combine(std::move(first1), last1, std::move(first2), last2,
+                                    std::move(output), inside1, inside2, std::logical_and<>{},
+                                    std::move(comp))
+        .out;
 }
 
-/// Appends left-minus-right transitions; selection_operation's ordering, output, and cost contract
+/// Appends left-minus-right transitions; selection_combine's ordering, output, and cost contract
 /// applies. Example: {1,3} minus {2,4}, initially false, produces {1,2}.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
@@ -202,13 +300,15 @@ O selection_difference(I1 first1,
                        S2 last2,
                        O output,
                        C comp = {},
-                       bool inside1 = false,
-                       bool inside2 = false) {
-    return stlab::selection_intersection(std::move(first1), last1, std::move(first2), last2,
-                                         std::move(output), std::move(comp), inside1, !inside2);
+                       selection_state inside1 = selection_state::unselected,
+                       selection_state inside2 = selection_state::unselected) {
+    return stlab::selection_combine(
+               std::move(first1), last1, std::move(first2), last2, std::move(output), inside1,
+               inside2, [](bool a, bool b) { return a && !b; }, std::move(comp))
+        .out;
 }
 
-/// Appends exclusive-or transitions; selection_operation's ordering, output, and cost contract
+/// Appends exclusive-or transitions; selection_combine's ordering, output, and cost contract
 /// applies. Example: {1,3} xor {2,4}, initially false, produces {1,2,3,4}.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
@@ -224,18 +324,102 @@ O selection_symmetric_difference(I1 first1,
                                  S2 last2,
                                  O output,
                                  C comp = {},
-                                 bool inside1 = false,
-                                 bool inside2 = false) {
-    return stlab::selection_operation(
-        std::move(first1), last1, std::move(first2), last2, std::move(output), inside1, inside2,
-        [](bool left, bool right) { return left != right; }, std::move(comp));
+                                 selection_state inside1 = selection_state::unselected,
+                                 selection_state inside2 = selection_state::unselected) {
+    return stlab::selection_combine(
+               std::move(first1), last1, std::move(first2), last2, std::move(output), inside1,
+               inside2, [](bool left, bool right) { return left != right; }, std::move(comp))
+        .out;
 }
 
-/// Returns whether every right-selected interval is left-selected, including initial/tail
-/// intervals.
+/// Returns whether pred is true in every joint constant-state region.
 ///
-/// Inputs are strictly ordered by comp. Takes O(B1+B2) comparisons/increments,
-/// without allocation. Example: initially false, {1,4} includes {2,3}.
+/// Includes the initial and final regions and stops at the first false result.
+/// selection_combine's ordering and complexity contract applies, without output assignments.
+/// Example: implication tests whether the left selection includes the right.
+template <std::input_iterator I1,
+          std::sentinel_for<I1> S1,
+          std::input_iterator I2,
+          std::sentinel_for<I2> S2,
+          class P,
+          class C = std::less<>>
+    requires std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
+bool selection_all_of(I1 left,
+                      S1 left_last,
+                      I2 right,
+                      S2 right_last,
+                      P pred,
+                      C comp = {},
+                      selection_state left_state = selection_state::unselected,
+                      selection_state right_state = selection_state::unselected) {
+    return selection_detail::test(std::move(left), left_last, std::move(right), right_last, pred,
+                                  comp, left_state, right_state, true);
+}
+
+/// Returns whether pred is true in any joint region, stopping at its first true result.
+/// selection_all_of's ordering, regions, complexity, and example apply.
+template <std::input_iterator I1,
+          std::sentinel_for<I1> S1,
+          std::input_iterator I2,
+          std::sentinel_for<I2> S2,
+          class P,
+          class C = std::less<>>
+    requires std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
+bool selection_any_of(I1 left,
+                      S1 left_last,
+                      I2 right,
+                      S2 right_last,
+                      P pred,
+                      C comp = {},
+                      selection_state left_state = selection_state::unselected,
+                      selection_state right_state = selection_state::unselected) {
+    return selection_detail::test(std::move(left), left_last, std::move(right), right_last, pred,
+                                  comp, left_state, right_state, false);
+}
+
+/// Tests all joint regions of boundary ranges, observing their initial states when provided.
+/// selection_all_of's iterator contract and example apply.
+template <std::ranges::input_range R1, std::ranges::input_range R2, class P, class C = std::less<>>
+    requires std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<R1>,
+                                    std::ranges::range_reference_t<R2>>
+bool selection_all_of(R1&& left,
+                      R2&& right,
+                      P pred,
+                      C comp = {},
+                      selection_state left_state = selection_state::unselected,
+                      selection_state right_state = selection_state::unselected) {
+    return stlab::selection_all_of(std::ranges::begin(left), std::ranges::end(left),
+                                   std::ranges::begin(right), std::ranges::end(right),
+                                   std::move(pred), std::move(comp),
+                                   selection_detail::initial_state(left, left_state),
+                                   selection_detail::initial_state(right, right_state));
+}
+
+/// Tests any joint region of boundary ranges; the iterator contract and example apply.
+template <std::ranges::input_range R1, std::ranges::input_range R2, class P, class C = std::less<>>
+    requires std::predicate<P&, bool, bool> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<R1>,
+                                    std::ranges::range_reference_t<R2>>
+bool selection_any_of(R1&& left,
+                      R2&& right,
+                      P pred,
+                      C comp = {},
+                      selection_state left_state = selection_state::unselected,
+                      selection_state right_state = selection_state::unselected) {
+    return stlab::selection_any_of(std::ranges::begin(left), std::ranges::end(left),
+                                   std::ranges::begin(right), std::ranges::end(right),
+                                   std::move(pred), std::move(comp),
+                                   selection_detail::initial_state(left, left_state),
+                                   selection_detail::initial_state(right, right_state));
+}
+
+/// Returns whether every right-selected region is left-selected.
+/// selection_all_of's ordering and complexity apply. Example: {1,4} includes {2,3}.
 template <std::input_iterator I1,
           std::sentinel_for<I1> S1,
           std::input_iterator I2,
@@ -247,24 +431,44 @@ bool selection_includes(I1 left,
                         I2 right,
                         S2 right_last,
                         C comp = {},
-                        bool left_inside = false,
-                        bool right_inside = false) {
-    while (true) {
-        if (right_inside && !left_inside) return false;
-        if (left == left_last && right == right_last) return true;
-        if (right == right_last || (left != left_last && std::invoke(comp, *left, *right))) {
-            left_inside = !left_inside;
-            ++left;
-        } else if (left == left_last || std::invoke(comp, *right, *left)) {
-            right_inside = !right_inside;
-            ++right;
-        } else {
-            left_inside = !left_inside;
-            right_inside = !right_inside;
-            ++left;
-            ++right;
-        }
-    }
+                        selection_state left_state = selection_state::unselected,
+                        selection_state right_state = selection_state::unselected) {
+    return stlab::selection_all_of(
+        std::move(left), left_last, std::move(right), right_last,
+        [](bool a, bool b) { return a || !b; }, std::move(comp), left_state, right_state);
+}
+
+/// Returns whether any region is selected by both operands.
+/// selection_any_of's ordering and complexity apply. Example: {1,3} intersects {2,4}.
+template <std::input_iterator I1,
+          std::sentinel_for<I1> S1,
+          std::input_iterator I2,
+          std::sentinel_for<I2> S2,
+          class C = std::less<>>
+    requires std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
+bool selection_intersects(I1 left,
+                          S1 left_last,
+                          I2 right,
+                          S2 right_last,
+                          C comp = {},
+                          selection_state left_state = selection_state::unselected,
+                          selection_state right_state = selection_state::unselected) {
+    return stlab::selection_any_of(std::move(left), left_last, std::move(right), right_last,
+                                   std::logical_and<>{}, std::move(comp), left_state, right_state);
+}
+
+/// Tests intersection of boundary ranges; the iterator contract and example apply.
+template <std::ranges::input_range R1, std::ranges::input_range R2, class C = std::less<>>
+    requires std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<R1>,
+                                    std::ranges::range_reference_t<R2>>
+bool selection_intersects(R1&& left,
+                          R2&& right,
+                          C comp = {},
+                          selection_state left_state = selection_state::unselected,
+                          selection_state right_state = selection_state::unselected) {
+    return stlab::selection_any_of(left, right, std::logical_and<>{}, std::move(comp), left_state,
+                                   right_state);
 }
 
 /// Selection algorithm implementation.
@@ -310,9 +514,10 @@ template <selection_result X, selection_range Y, class P, class C>
 auto combine(X&& x, Y&& y, P pred, C comp) {
     std::remove_cvref_t<X> result(
         std::invoke(pred, bool(x.start_selected()), bool(y.start_selected())));
-    stlab::selection_operation(std::ranges::begin(x), std::ranges::end(x), std::ranges::begin(y),
-                               std::ranges::end(y), append_iterator(result), x.start_selected(),
-                               y.start_selected(), std::move(pred), std::move(comp));
+    stlab::selection_combine(
+        std::ranges::begin(x), std::ranges::end(x), std::ranges::begin(y), std::ranges::end(y),
+        append_iterator(result), selection_detail::state(bool(x.start_selected())),
+        selection_detail::state(bool(y.start_selected())), std::move(pred), std::move(comp));
     return result;
 }
 
@@ -366,21 +571,27 @@ I partition(S boundaries,
 /// Returns an independent left-type union with the union's initial state.
 /// Shared ordering/example applies; O(B1+B2) time and result storage.
 template <selection_result X, selection_range Y, class C = std::less<>>
-auto selection_union(X&& x, Y&& y, C comp = {}) {
+    requires std::
+        strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
+    auto selection_union(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(x, y, std::logical_or<>{}, std::move(comp));
 }
 
 /// Returns an independent left-type intersection with the intersection's initial state.
 /// Shared ordering/example applies; O(B1+B2) time and result storage.
 template <selection_result X, selection_range Y, class C = std::less<>>
-auto selection_intersection(X&& x, Y&& y, C comp = {}) {
+    requires std::
+        strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
+    auto selection_intersection(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(x, y, std::logical_and<>{}, std::move(comp));
 }
 
 /// Returns an independent left-minus-right selection, initially left && !right.
 /// Shared ordering/example applies; O(B1+B2) time and result storage.
 template <selection_result X, selection_range Y, class C = std::less<>>
-auto selection_difference(X&& x, Y&& y, C comp = {}) {
+    requires std::
+        strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
+    auto selection_difference(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(
         x, y, [](bool left, bool right) { return left && !right; }, std::move(comp));
 }
@@ -388,18 +599,100 @@ auto selection_difference(X&& x, Y&& y, C comp = {}) {
 /// Returns an independent left-type exclusive-or with its exclusive-or initial state.
 /// Shared ordering/example applies; O(B1+B2) time and result storage.
 template <selection_result X, selection_range Y, class C = std::less<>>
-auto selection_symmetric_difference(X&& x, Y&& y, C comp = {}) {
+    requires std::
+        strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
+    auto selection_symmetric_difference(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(
         x, y, [](bool left, bool right) { return left != right; }, std::move(comp));
 }
 
 /// Returns whether x contains every selected interval of y, including initial/tail intervals.
 /// Shared ordering/example applies; O(B1+B2) time and constant auxiliary space.
-template <selection_range X, selection_range Y, class C = std::less<>>
-bool selection_includes(X&& x, Y&& y, C comp = {}) {
+template <std::ranges::input_range X, std::ranges::input_range Y, class C = std::less<>>
+    requires std::
+        strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
+    bool selection_includes(X&& x,
+                            Y&& y,
+                            C comp = {},
+                            selection_state left_state = selection_state::unselected,
+                            selection_state right_state = selection_state::unselected) {
     return stlab::selection_includes(std::ranges::begin(x), std::ranges::end(x),
                                      std::ranges::begin(y), std::ranges::end(y), std::move(comp),
-                                     x.start_selected(), y.start_selected());
+                                     selection_detail::initial_state(x, left_state),
+                                     selection_detail::initial_state(y, right_state));
+}
+
+/// Appends a union of boundary ranges; the iterator union contract and example apply.
+template <std::ranges::input_range X, std::ranges::input_range Y, class O, class C = std::less<>>
+    requires std::indirectly_copyable<std::ranges::iterator_t<X>, O> &&
+             std::indirectly_copyable<std::ranges::iterator_t<Y>, O> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<X>,
+                                    std::ranges::range_reference_t<Y>>
+O selection_union(X&& x,
+                  Y&& y,
+                  O output,
+                  C comp = {},
+                  selection_state left_state = selection_state::unselected,
+                  selection_state right_state = selection_state::unselected) {
+    return stlab::selection_combine(x, y, std::move(output), std::logical_or<>{}, std::move(comp),
+                                    left_state, right_state)
+        .out;
+}
+
+/// Appends an intersection of boundary ranges; the iterator contract and example apply.
+template <std::ranges::input_range X, std::ranges::input_range Y, class O, class C = std::less<>>
+    requires std::indirectly_copyable<std::ranges::iterator_t<X>, O> &&
+             std::indirectly_copyable<std::ranges::iterator_t<Y>, O> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<X>,
+                                    std::ranges::range_reference_t<Y>>
+O selection_intersection(X&& x,
+                         Y&& y,
+                         O output,
+                         C comp = {},
+                         selection_state left_state = selection_state::unselected,
+                         selection_state right_state = selection_state::unselected) {
+    return stlab::selection_combine(x, y, std::move(output), std::logical_and<>{}, std::move(comp),
+                                    left_state, right_state)
+        .out;
+}
+
+/// Appends a difference of boundary ranges; the iterator contract and example apply.
+template <std::ranges::input_range X, std::ranges::input_range Y, class O, class C = std::less<>>
+    requires std::indirectly_copyable<std::ranges::iterator_t<X>, O> &&
+             std::indirectly_copyable<std::ranges::iterator_t<Y>, O> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<X>,
+                                    std::ranges::range_reference_t<Y>>
+O selection_difference(X&& x,
+                       Y&& y,
+                       O output,
+                       C comp = {},
+                       selection_state left_state = selection_state::unselected,
+                       selection_state right_state = selection_state::unselected) {
+    return stlab::selection_combine(
+               x, y, std::move(output), [](bool a, bool b) { return a && !b; }, std::move(comp),
+               left_state, right_state)
+        .out;
+}
+
+/// Appends an exclusive-or of boundary ranges; the iterator contract and example apply.
+template <std::ranges::input_range X, std::ranges::input_range Y, class O, class C = std::less<>>
+    requires std::indirectly_copyable<std::ranges::iterator_t<X>, O> &&
+             std::indirectly_copyable<std::ranges::iterator_t<Y>, O> &&
+             std::strict_weak_order<C&,
+                                    std::ranges::range_reference_t<X>,
+                                    std::ranges::range_reference_t<Y>>
+O selection_symmetric_difference(X&& x,
+                                 Y&& y,
+                                 O output,
+                                 C comp = {},
+                                 selection_state left_state = selection_state::unselected,
+                                 selection_state right_state = selection_state::unselected) {
+    return stlab::selection_combine(x, y, std::move(output), std::not_equal_to<>{}, std::move(comp),
+                                    left_state, right_state)
+        .out;
 }
 
 /// Returns the number of selected elements; see the shared example.

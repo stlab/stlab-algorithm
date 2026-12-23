@@ -14,7 +14,171 @@
 #include <ranges>
 #include <span>
 #include <sstream>
+#include <string>
 #include <vector>
+
+template <class State>
+concept explicit_selection_state = requires(int* p, State state) {
+    stlab::selection_combine(p, p, p, p, p, state, state, std::logical_or<>{}, std::less<>{});
+};
+
+static_assert(explicit_selection_state<stlab::selection_state>);
+static_assert(!explicit_selection_state<bool>);
+static_assert(!explicit_selection_state<int>);
+
+TEST_CASE("selection combine states resume streams with a move-only output") {
+    struct output_iterator {
+        using difference_type = std::ptrdiff_t;
+        int* current;
+        explicit output_iterator(int* p) : current(p) {}
+        output_iterator(output_iterator&&) = default;
+        output_iterator& operator=(output_iterator&&) = default;
+        int& operator*() const { return *current; }
+        output_iterator& operator++() {
+            ++current;
+            return *this;
+        }
+        void operator++(int) { ++current; }
+    };
+    std::array a{1, 3};
+    std::array b{2, 4};
+    std::array<int, 4> output{};
+    using state = stlab::selection_state;
+    auto first = stlab::selection_combine(a.begin(), a.begin() + 1, b.begin(), b.begin(),
+                                          output_iterator(output.data()), state::unselected,
+                                          state::unselected, std::logical_or<>{}, std::less<>{});
+    CHECK(first.out.current == output.data() + 1);
+    auto second = stlab::selection_combine(a.begin() + 1, a.end(), b.begin(), b.end(),
+                                           std::move(first.out), first.left_state,
+                                           first.right_state, std::logical_or<>{}, std::less<>{});
+    CHECK(second.out.current == output.data() + 2);
+    CHECK(std::vector<int>(output.data(), second.out.current) == std::vector<int>{1, 4});
+    CHECK(second.initial_state == first.final_state);
+    CHECK(second.final_state == state::unselected);
+}
+
+TEST_CASE("selection combine reports transitions and states for every Boolean function") {
+    using state = stlab::selection_state;
+    for (unsigned left_mask = 0; left_mask != 8; ++left_mask)
+        for (unsigned right_mask = 0; right_mask != 8; ++right_mask)
+            for (bool left_initial : {false, true})
+                for (bool right_initial : {false, true})
+                    for (unsigned table = 0; table != 16; ++table) {
+                        std::vector<int> left;
+                        std::vector<int> right;
+                        for (int p = 0; p != 3; ++p) {
+                            if ((left_mask >> p) & 1u) left.push_back(p);
+                            if ((right_mask >> p) & 1u) right.push_back(p);
+                        }
+                        auto op = [table](bool a, bool b) {
+                            return ((table >> (2 * unsigned(a) + unsigned(b))) & 1u) != 0;
+                        };
+                        bool a = left_initial;
+                        bool b = right_initial;
+                        const bool initial = op(a, b);
+                        bool previous = initial;
+                        bool all = initial;
+                        bool any = initial;
+                        bool intersects = a && b;
+                        std::vector<int> expected;
+                        for (int p = 0; p != 3; ++p) {
+                            a = a != bool((left_mask >> p) & 1u);
+                            b = b != bool((right_mask >> p) & 1u);
+                            const bool current = op(a, b);
+                            if (current != previous) expected.push_back(p);
+                            previous = current;
+                            all = all && current;
+                            any = any || current;
+                            intersects = intersects || (a && b);
+                        }
+                        const auto sa = left_initial ? state::selected : state::unselected;
+                        const auto sb = right_initial ? state::selected : state::unselected;
+                        std::vector<int> output;
+                        auto result = stlab::selection_combine(
+                            left.begin(), left.end(), right.begin(), right.end(),
+                            std::back_inserter(output), sa, sb, op, std::less<>{});
+                        CHECK(output == expected);
+                        CHECK((result.left_state == state::selected) == a);
+                        CHECK((result.right_state == state::selected) == b);
+                        CHECK((result.initial_state == state::selected) == initial);
+                        CHECK((result.final_state == state::selected) == previous);
+                        CHECK(stlab::selection_all_of(left, right, op, std::less<>{}, sa, sb) ==
+                              all);
+                        CHECK(stlab::selection_any_of(left, right, op, std::less<>{}, sa, sb) ==
+                              any);
+                        CHECK(stlab::selection_intersects(left, right, std::less<>{}, sa, sb) ==
+                              intersects);
+                    }
+}
+
+TEST_CASE("ordered selection operations accept floating and string coordinates") {
+    auto check = []<class T>(std::vector<T> left, std::vector<T> right, std::vector<T> expected) {
+        std::vector<T> output;
+        auto combined =
+            stlab::selection_combine(left, right, std::back_inserter(output), std::logical_or<>{});
+        CHECK(output == expected);
+        CHECK(combined.initial_state == stlab::selection_state::unselected);
+        CHECK(combined.final_state == stlab::selection_state::selected);
+        CHECK(stlab::selection_intersects(left, right));
+        CHECK_FALSE(stlab::selection_all_of(left, right, std::equal_to<>{}));
+        CHECK(stlab::selection_any_of(left, right, std::logical_and<>{}));
+        output.clear();
+        stlab::selection_union(left, right, std::back_inserter(output));
+        CHECK(output == expected);
+        output.clear();
+        stlab::selection_intersection(left, right, std::back_inserter(output));
+        CHECK(output == right);
+        output.clear();
+        stlab::selection_difference(left, right, std::back_inserter(output));
+        CHECK(output == std::vector<T>{left[0], right[0], right[1], left[1], left[2], right[2]});
+        output.clear();
+        stlab::selection_symmetric_difference(left, right, std::back_inserter(output));
+        CHECK(output == std::vector<T>{left[0], right[0], right[1], left[1], left[2], right[2]});
+        CHECK(stlab::selection_includes(left, right));
+        CHECK_FALSE(stlab::selection_includes(right, left));
+        output.clear();
+        stlab::selection_union(left, right, std::back_inserter(output), std::less<>{},
+                               stlab::selection_state::selected);
+        CHECK(output == std::vector<T>{left[0], right[0], right[1], left[1], left[2], right[2]});
+    };
+    check(std::vector{4.3, 6.0, 7.35}, std::vector{4.5, 5.5, 8.0}, std::vector{4.3, 6.0, 7.35});
+    check(std::vector<std::string>{"ab", "abc", "ac"}, std::vector<std::string>{"aba", "abb", "ad"},
+          std::vector<std::string>{"ab", "abc", "ac"});
+}
+
+TEST_CASE("Boolean tests short circuit without consuming unnecessary boundaries") {
+    std::istringstream a{"ab abc ac"};
+    std::istringstream b{"aba abb ad"};
+    auto left = std::ranges::istream_view<std::string>(a);
+    auto right = std::ranges::istream_view<std::string>(b);
+    int calls = 0;
+    CHECK_FALSE(stlab::selection_all_of(left, right, [&](bool, bool) {
+        ++calls;
+        return false;
+    }));
+    CHECK(calls == 1);
+    CHECK(*left.begin() == "abc");
+    calls = 0;
+    std::array<int, 0> empty{};
+    CHECK(stlab::selection_any_of(empty, empty, [&](bool, bool) {
+        ++calls;
+        return true;
+    }));
+    CHECK(calls == 1);
+}
+
+TEST_CASE("selection combine consumes single pass string boundaries before advancing") {
+    std::istringstream a{"ab abc ac"};
+    std::istringstream b{"aba abb ad"};
+    auto left = std::ranges::istream_view<std::string>(a);
+    auto right = std::ranges::istream_view<std::string>(b);
+    std::vector<std::string> output;
+    auto result =
+        stlab::selection_combine(left, right, std::back_inserter(output), std::logical_or<>{});
+    CHECK(output == std::vector<std::string>{"ab", "abc", "ac"});
+    CHECK(result.left_state == stlab::selection_state::selected);
+    CHECK(result.right_state == stlab::selection_state::selected);
+}
 
 namespace selection_test {
 
@@ -410,21 +574,30 @@ TEST_CASE("noncommutative operations keep operand roles after either stream ends
     std::array right{2, 4};
     std::array<int, 4> result{};
     auto difference = [](bool a, bool b) { return a && !b; };
-    auto out = stlab::selection_operation(empty.begin(), empty.end(), right.begin(), right.end(),
-                                          result.begin(), true, false, difference, std::less<>{});
+    using state = stlab::selection_state;
+    auto out = stlab::selection_combine(empty.begin(), empty.end(), right.begin(), right.end(),
+                                        result.begin(), state::selected, state::unselected,
+                                        difference, std::less<>{})
+                   .out;
     CHECK(out == result.begin() + 2);
     CHECK(result[0] == 2);
     CHECK(result[1] == 4);
     std::array left{1};
-    out = stlab::selection_operation(left.begin(), left.end(), right.begin(), right.end(),
-                                     result.begin(), false, false, difference, std::less<>{});
+    out = stlab::selection_combine(left.begin(), left.end(), right.begin(), right.end(),
+                                   result.begin(), state::unselected, state::unselected, difference,
+                                   std::less<>{})
+              .out;
     CHECK(out == result.begin() + 3);
     CHECK(std::vector<int>(result.begin(), out) == std::vector<int>{1, 2, 4});
-    out = stlab::selection_operation_remainder(right.begin(), right.end(), result.begin(), false,
-                                               true, difference);
+    out = stlab::selection_combine(right.begin(), right.end(), empty.begin(), empty.end(),
+                                   result.begin(), state::unselected, state::selected, difference,
+                                   std::less<>{})
+              .out;
     CHECK(out == result.begin());
-    out = stlab::selection_operation_remainder(right.begin(), right.end(), result.begin(), false,
-                                               false, difference);
+    out = stlab::selection_combine(right.begin(), right.end(), empty.begin(), empty.end(),
+                                   result.begin(), state::unselected, state::unselected, difference,
+                                   std::less<>{})
+              .out;
     CHECK(out == result.begin() + 2);
     CHECK(std::vector<int>(result.begin(), out) == std::vector<int>{2, 4});
 }
