@@ -1,5 +1,8 @@
 # STLab Algorithm
 
+[![CI](https://github.com/stlab/stlab-algorithm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/stlab/stlab-algorithm/actions/workflows/ci.yml)
+[![Documentation](https://img.shields.io/badge/docs-reference-blue)](https://stlab.github.io/stlab-algorithm/)
+
 STLab Algorithm provides C++20 generic algorithms that complement the standard
 library. Use it for stable reference selection, balanced reduction, boundary
 selections, tuple operations, and intrusive node algorithms. It is header-only
