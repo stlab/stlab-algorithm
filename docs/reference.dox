@@ -20,6 +20,11 @@
 
 /** @defgroup stlab_selection_algorithms Selections
  *  @ingroup stlab_algorithms
+ *  Container-independent algorithms over ordered, state-toggling boundaries.
+ *  Coordinates can be floating-point values, strings, or other ordered keys.
+ *  Only offset-based sequence operations require integer coordinates; measure
+ *  additionally requires endpoint subtraction.
+ *  See [Work with boundary selections](selections.md) for examples.
  */
 
 /** @defgroup stlab_tuple_utilities Tuple utilities
