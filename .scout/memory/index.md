@@ -13,6 +13,7 @@
 - [[knowledge/rotate-retains-ordered-middle-positions-without-length-scans.md|Rotate retains ordered middle positions without length scans]] (decision, 0.99) `algorithms` `rotation` `iterator-cost`
 - [[knowledge/selection-queries-preserve-boundary-traversal-information.md|Selection queries preserve boundary traversal information]] (decision, 0.99) `selection` `algorithm-complexity`
 - [[knowledge/selection-value-construction-preserves-move-only-coordinates.md|Selection value construction preserves move-only coordinates]] (pattern, 0.99) `selection` `generic-algorithms` `move-semantics` `regression`
+- [[knowledge/shared-doctest-main-registration.md|shared-doctest-main-registration]] (pattern, 0.99) `testing` `cmake` `doctest`
 - [[knowledge/test-and-build-presets.md|Test and Build Presets]] (procedure, 0.70) `cmake` `preset` `ctest` `ninja` `clang-tidy` `docs` `ci`
 - [[knowledge/test-surface-registration.md|Test Surface Registration]] (pattern, 0.70) `cpp-library` `test-registration` `headers` `examples` `doctest`
 - [[knowledge/tuple-utilities-preserve-reference-categories.md|Tuple Utilities Preserve Reference Categories]] (concept, 0.70) `tuple` `apply-indexed` `tuple-find` `tuple-get` `tuple-cat` `voidless-tuple`

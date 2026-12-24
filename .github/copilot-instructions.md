@@ -67,6 +67,7 @@ substitution tokens.
   carry. Node algorithms instead mutate intrusive links through
   `stlab::unsafe::set_next_fn<I>`; bidirectional customizations also update
   the successor's predecessor. Node ownership remains with the caller.
-- Tests use doctest. Test sources are registered in `CMakeLists.txt`; the
-  `algorithm_families_test` main definition is supplied by its CMake target.
+- Tests use doctest. Test sources are registered in `CMakeLists.txt`;
+  `SHARED_TEST_MAIN ON` supplies their shared main and doctest implementation.
+  Do not define `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN` in ordinary test sources.
   The test build also checks that registered public headers compile alone.

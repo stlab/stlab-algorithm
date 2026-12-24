@@ -111,9 +111,6 @@ SpacesInContainerLiterals: true
 SpacesInCStyleCastParentheses: false
 SpacesInParentheses: false
 SpacesInSquareBrackets: false
-# cpp-library 7.2.0's C++17 setting breaks C++20 <=> formatting.
-# https://github.com/stlab/cpp-library/issues/88
-# Remove this override when the regenerated configuration preserves <=>.
 Standard: c++20
 TabWidth: 4
 UseTab: Never

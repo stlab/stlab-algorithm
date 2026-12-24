@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 include(cmake/CPM.cmake)
-CPMAddPackage("gh:stlab/cpp-library@7.2.0")
+CPMAddPackage("gh:stlab/cpp-library@7.3.0")
 include("${cpp-library_SOURCE_DIR}/cpp-library.cmake")
 cpp_library_enable_dependency_tracking()
 
@@ -66,10 +66,10 @@ cpp_library_setup(
         "USE_MDFILE_AS_MAINPAGE = \"${CMAKE_CURRENT_SOURCE_DIR}/docs/getting-started.md\""
     INSTALL_OPTION STLAB_ALGORITHM_INSTALL
     ENABLE_THREADS OFF
+    SHARED_TEST_MAIN ON
 )
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
-    target_compile_definitions(algorithm_families_test PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
     if(GIT_EXECUTABLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
         add_test(
             NAME source_archive_version_test
