@@ -11,16 +11,29 @@ STLab or Adobe Source Libraries (ASL) interfaces.
 
 ## Use the library
 
-Add your checkout to a CMake project and link `stlab::algorithm`:
+Include [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) in your CMake
+project, then fetch version 4.0.0 and link `stlab::algorithm`:
+
+```cmake
+CPMAddPackage("gh:stlab/stlab-algorithm@4.0.0")
+target_link_libraries(YOUR_TARGET PRIVATE stlab::algorithm)
+```
+
+Replace `YOUR_TARGET` with your executable or library target. Version 4.0.0
+is the first standalone release, using STLab 3.0.1 as its version baseline.
+The major increment reflects the C++20 requirement and canonical APIs; this
+package is not a drop-in replacement for the complete STLab library. See the
+[migration guide](docs/migration.md) when moving existing callers.
+
+To develop against a local checkout instead, use:
 
 ```cmake
 add_subdirectory("${STLAB_ALGORITHM_SOURCE_DIR}" stlab-algorithm-build)
 target_link_libraries(YOUR_TARGET PRIVATE stlab::algorithm)
 ```
 
-Set `STLAB_ALGORITHM_SOURCE_DIR` to the checkout's absolute path and replace
-`YOUR_TARGET` with your executable or library target. CMake generates the
-version configuration header and propagates the C++20 requirement.
+Set `STLAB_ALGORITHM_SOURCE_DIR` to the checkout's absolute path. CMake
+generates the version configuration header and propagates the C++20 requirement.
 
 Include individual headers for the operations you use:
 
