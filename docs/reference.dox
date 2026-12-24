@@ -1,0 +1,31 @@
+/** @defgroup stlab_algorithms Algorithms
+ *  Algorithms operating on sequences and values.
+ */
+
+/** @defgroup stlab_nonmutating_algorithms Non-mutating algorithms
+ *  @ingroup stlab_algorithms
+ */
+
+/** @defgroup stlab_mutating_algorithms Mutating algorithms
+ *  @ingroup stlab_algorithms
+ */
+
+/** @defgroup stlab_sorting_algorithms Sorting and searching
+ *  @ingroup stlab_algorithms
+ */
+
+/** @defgroup stlab_numeric_algorithms Generalized numeric algorithms
+ *  @ingroup stlab_algorithms
+ */
+
+/** @defgroup stlab_selection_algorithms Selections
+ *  @ingroup stlab_algorithms
+ */
+
+/** @defgroup stlab_tuple_utilities Tuple utilities
+ *  Operations and types for tuples.
+ */
+
+/** @defgroup stlab_function_objects Function objects
+ *  Function objects and identity elements.
+ */

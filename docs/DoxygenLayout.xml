@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doxygenlayout version="2.0">
+  <navindex>
+    <tab type="usergroup" title="Tutorials" url="[none]">
+      <tab type="mainpage" visible="yes" title="Getting started" />
+      <tab type="pages" visible="yes" title="Guides" />
+    </tab>
+    <tab type="topics" visible="yes" title="Reference" />
+    <tab type="usergroup" title="Index" url="[none]">
+      <tab type="user" title="Namespace Reference" url="namespacestlab.html" />
+      <tab type="classlist" visible="no" />
+      <tab type="user" title="Classes" url="annotated.html" />
+      <tab type="classmembers" visible="yes" title="Class Members" />
+      <tab type="concepts" visible="no" />
+      <tab type="user" title="Concepts" url="concepts.html" />
+      <tab type="namespacemembers" visible="no" />
+      <tab type="user" title="Functions" url="namespacemembers_func.html" />
+      <tab type="user" title="Typedefs" url="namespacemembers_type.html" />
+      <tab type="filelist" visible="yes" title="Files" />
+    </tab>
+  </navindex>
+
+  <group>
+    <briefdescription visible="yes" />
+    <detaileddescription visible="yes" />
+    <groupgraph visible="yes" />
+    <memberdecl>
+      <nestedgroups visible="yes" />
+      <modules visible="yes" />
+      <dirs visible="yes" />
+      <files visible="yes" />
+      <namespaces visible="yes" />
+      <concepts visible="yes" />
+      <classes visible="yes" />
+      <defines visible="yes" />
+      <typedefs visible="yes" />
+      <sequences visible="yes" />
+      <dictionaries visible="yes" />
+      <enums visible="yes" />
+      <enumvalues visible="yes" />
+      <functions visible="yes" />
+      <variables visible="yes" />
+      <signals visible="yes" />
+      <publicslots visible="yes" />
+      <protectedslots visible="yes" />
+      <privateslots visible="yes" />
+      <events visible="yes" />
+      <properties visible="yes" />
+      <friends visible="yes" />
+      <membergroups visible="yes" />
+    </memberdecl>
+    <memberdef>
+      <pagedocs />
+      <inlineclasses visible="yes" />
+      <defines visible="yes" />
+      <typedefs visible="yes" />
+      <sequences visible="yes" />
+      <dictionaries visible="yes" />
+      <enums visible="yes" />
+      <enumvalues visible="yes" />
+      <functions visible="yes" />
+      <variables visible="yes" />
+      <signals visible="yes" />
+      <publicslots visible="yes" />
+      <protectedslots visible="yes" />
+      <privateslots visible="yes" />
+      <events visible="yes" />
+      <properties visible="yes" />
+      <friends visible="yes" />
+    </memberdef>
+    <authorsection visible="yes" />
+  </group>
+</doxygenlayout>
