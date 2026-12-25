@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 include(cmake/CPM.cmake)
-CPMAddPackage("gh:stlab/cpp-library@7.4.0")
+CPMAddPackage("gh:stlab/cpp-library@7.4.1")
 include("${cpp-library_SOURCE_DIR}/cpp-library.cmake")
 cpp_library_enable_dependency_tracking()
 
@@ -68,13 +68,6 @@ cpp_library_setup(
     ENABLE_THREADS OFF
     SHARED_TEST_MAIN ON
 )
-
-if(TARGET stlab-algorithm_doctest_main)
-    # cpp-library 7.4.0's generated main fails its default clang-tidy policy.
-    # https://github.com/stlab/cpp-library/issues/101
-    # Remove this exclusion when the generated runtime passes that policy.
-    set_property(TARGET stlab-algorithm_doctest_main PROPERTY CXX_CLANG_TIDY "")
-endif()
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     if(GIT_EXECUTABLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
