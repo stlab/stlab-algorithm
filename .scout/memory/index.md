@@ -9,6 +9,7 @@
 - [[knowledge/for-each-position-iterator-callback-compatibility.md|for_each_position iterator callback compatibility]] (decision, 0.95) `for_each_position` `iterators` `compatibility`
 - [[knowledge/intrusive-node-reversal-and-link-customization.md|Intrusive Node Reversal and Link Customization]] (concept, 0.70) `intrusive-node` `set-next` `reverse-nodes` `reverse-append` `forward-node-iterator` `unsafe`
 - [[knowledge/node-link-recipe.md|Node Link Recipe]] (procedure, 0.70) `node-link` `set-next-fn` `customization` `intrusive-iterator` `test-recipe`
+- [[knowledge/public-header-lint-and-template-instantiation-coverage.md|Public-header lint and template-instantiation coverage]] (pattern, 1.00) `clang-tidy` `public-headers` `testing`
 - [[knowledge/range-and-iterator-api-pairing-pattern.md|Range and Iterator API Pairing Pattern]] (pattern, 0.70) `range-api` `iterator` `sentinel` `borrowed-range` `overload-pattern`
 - [[knowledge/rotate-retains-ordered-middle-positions-without-length-scans.md|Rotate retains ordered middle positions without length scans]] (decision, 0.99) `algorithms` `rotation` `iterator-cost`
 - [[knowledge/selection-queries-preserve-boundary-traversal-information.md|Selection queries preserve boundary traversal information]] (decision, 0.99) `selection` `algorithm-complexity`
