@@ -1,4 +1,5 @@
 //! [node]
+#include <stlab/algorithm/config.hpp>
 #include <stlab/algorithm/node_reverse.hpp>
 #include <stlab/iterator/node_concepts.hpp>
 #include <stlab/iterator/set_next.hpp>
@@ -65,15 +66,15 @@ static_assert(stlab::forward_node_iterator<node_iterator>);
 /// Writes each value in a node range with a leading space, then a newline.
 /// Performs one traversal and writes each value once.
 void print_values(node_iterator first, node_iterator last) {
-    std::for_each(first, last, [](int value) { std::cout << ' ' << value; });
+    std::for_each(first, last, [](int value) -> void { std::cout << ' ' << value; });
     std::cout << '\n';
 }
 
-int main() {
+auto main() -> int try {
     try {
-        node third{3, nullptr};
-        node second{2, &third};
-        node first{1, &second};
+        node third{.value = 3, .next = nullptr};
+        node second{.value = 2, .next = &third};
+        node first{.value = 1, .next = &second};
         auto begin = node_iterator{&first};
         const auto end = node_iterator{};
 
@@ -92,6 +93,12 @@ int main() {
     } catch (const std::exception& error) {
         std::cerr << "Node reversal example failed: " << error.what() << '\n';
         return 1;
+    } catch (...) {
+        std::cerr << "Node reversal example failed with an unknown exception\n";
+        return 1;
     }
+} catch (...) {
+    // Reporting a failure can itself throw.
+    return 1;
 }
 //! [reversal]

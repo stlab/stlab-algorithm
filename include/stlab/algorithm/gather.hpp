@@ -31,12 +31,14 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: gathering evens around 4 in [0,10) yields `1 3 |0 2 4 6 8| 5 7 9`.
 template <std::bidirectional_iterator I, std::sentinel_for<I> S, std::indirect_unary_predicate<I> P>
     requires std::permutable<I>
-std::pair<I, I> gather(I first, S last, I pivot, P pred) {
-    auto left = std::stable_partition(
-        first, pivot, [&](auto&& x) { return !std::invoke(pred, std::forward<decltype(x)>(x)); });
-    auto right = std::stable_partition(pivot, std::ranges::next(pivot, last), [&](auto&& x) {
-        return std::invoke(pred, std::forward<decltype(x)>(x));
+auto gather(I first, S last, I pivot, P pred) -> std::pair<I, I> {
+    auto left = std::stable_partition(first, pivot, [&](auto&& x) -> auto {
+        return !std::invoke(pred, std::forward<decltype(x)>(x));
     });
+    auto right =
+        std::stable_partition(pivot, std::ranges::next(pivot, last), [&](auto&& x) -> auto {
+            return std::invoke(pred, std::forward<decltype(x)>(x));
+        });
     return {left, right};
 }
 

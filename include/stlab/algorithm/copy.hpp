@@ -33,7 +33,7 @@ template <std::input_iterator I,
           std::weakly_incrementable O,
           std::sentinel_for<O> OS>
     requires std::indirectly_copyable<I, O>
-constexpr std::pair<I, O> copy_bounded(I first, S last, O output, OS output_last) {
+constexpr auto copy_bounded(I first, S last, O output, OS output_last) -> std::pair<I, O> {
     // Copy only the common prefix, without assuming matching difference types.
     while (first != last && output != output_last) {
         *output = *first;
@@ -65,7 +65,7 @@ template <std::input_iterator I, std::weakly_incrementable O, class T = std::ite
     requires std::indirectly_copyable<I, O> && requires(I i, const T& value) {
         { *i == value } -> std::convertible_to<bool>;
     }
-constexpr std::pair<I, O> copy_sentinel(I first, O output, const T& value = T{}) {
+constexpr auto copy_sentinel(I first, O output, const T& value = T{}) -> std::pair<I, O> {
     // The value sentinel marks the end of the source.
     while (!(*first == value)) {
         *output = *first;

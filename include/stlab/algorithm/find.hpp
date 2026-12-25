@@ -32,9 +32,10 @@ template <std::input_iterator I, std::sentinel_for<I> S, class T>
     requires requires(I i, const T& value) {
         { *i == value } -> std::convertible_to<bool>;
     }
-constexpr I find_not(I first, S last, const T& value) {
-    return std::ranges::find_if_not(
-        std::move(first), last, [&](auto&& x) { return std::forward<decltype(x)>(x) == value; });
+constexpr auto find_not(I first, S last, const T& value) -> I {
+    return std::ranges::find_if_not(std::move(first), last, [&](auto&& x) -> auto {
+        return std::forward<decltype(x)>(x) == value;
+    });
 }
 
 /// Returns a position borrowed from range; uses the iterator overload's linear contract.
@@ -53,7 +54,7 @@ constexpr auto find_not(R&& range, const T& value) -> std::ranges::iterator_t<R>
 ///
 /// Uses O(n) predicate calls. Example: `find_range_if(values, is_even)`.
 template <std::forward_iterator I, std::sentinel_for<I> S, std::indirect_unary_predicate<I> P>
-constexpr std::pair<I, I> find_range_if(I first, S last, P pred) {
+constexpr auto find_range_if(I first, S last, P pred) -> std::pair<I, I> {
     first = std::ranges::find_if(first, last, std::ref(pred));
     if (first == last) return {first, first};
     auto end = std::ranges::find_if_not(std::ranges::next(first), last, std::ref(pred));
@@ -78,9 +79,9 @@ template <std::forward_iterator I, std::sentinel_for<I> S, class T>
     requires requires(I i, const T& value) {
         { *i == value } -> std::convertible_to<bool>;
     }
-constexpr std::pair<I, I> find_range(I first, S last, const T& value) {
-    return stlab::find_range_if(first, last,
-                                [&](auto&& x) { return std::forward<decltype(x)>(x) == value; });
+constexpr auto find_range(I first, S last, const T& value) -> std::pair<I, I> {
+    return stlab::find_range_if(
+        first, last, [&](auto&& x) -> auto { return std::forward<decltype(x)>(x) == value; });
 }
 
 /// Returns an equal run borrowed from range; uses the iterator overload's linear contract.

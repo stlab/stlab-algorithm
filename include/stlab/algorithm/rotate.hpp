@@ -31,7 +31,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: rotating five elements at index 2 returns positions at indices 2 and 3.
 template <std::forward_iterator I, std::sentinel_for<I> S>
     requires std::permutable<I>
-constexpr std::pair<I, I> rotate(I first, I middle, S last) {
+constexpr auto rotate(I first, I middle, S last) -> std::pair<I, I> {
     if (first == middle) return {first, std::ranges::next(first, last)};
     if (middle == last) return {first, middle};
 

@@ -28,7 +28,8 @@ namespace tuple_detail {
 
 /// Invokes `function` with the selected tuple elements, preserving their value categories.
 template <class F, class T, std::size_t... I>
-constexpr decltype(auto) tuple_apply_indexed(F&& function, T&& tuple, std::index_sequence<I...>) {
+constexpr auto tuple_apply_indexed(F&& function, T&& tuple, std::index_sequence<I...>)
+    -> decltype(auto) {
     return std::invoke(std::forward<F>(function), std::get<I>(std::forward<T>(tuple))...);
 }
 
@@ -87,7 +88,7 @@ constexpr void tuple_invoke_from(T&& tuple, std::size_t index, F& function) {
 /// auto second = stlab::apply_indexed<std::index_sequence<1>>([](int x) { return x; }, t);
 /// @endcode
 template <class Indices, class F, class T>
-constexpr decltype(auto) apply_indexed(F&& function, T&& tuple) {
+constexpr auto apply_indexed(F&& function, T&& tuple) -> decltype(auto) {
     return tuple_detail::tuple_apply_indexed(std::forward<F>(function), std::forward<T>(tuple),
                                              Indices{});
 }
@@ -113,7 +114,7 @@ constexpr auto tuple_find_if(const T& tuple, P predicate) -> std::size_t {
 template <class T, class F>
 constexpr void tuple_for_each(T&& tuple, F function) {
     std::apply(
-        [&](auto&&... elements) {
+        [&](auto&&... elements) -> auto {
             (static_cast<void>(std::invoke(function, std::forward<decltype(elements)>(elements))),
              ...);
         },

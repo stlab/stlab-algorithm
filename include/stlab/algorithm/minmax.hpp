@@ -28,7 +28,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Comp is a strict weak ordering. Example: `min(a, b) = 0` changes the selected argument.
 template <class T, class C = std::less<>>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T&(min)(T & a, T& b, C comp = {}) {
+constexpr auto(min)(T& a, T& b, C comp = {}) -> T& {
     return stlab::select_0_2(a, b, std::move(comp));
 }
 
@@ -37,7 +37,7 @@ constexpr T&(min)(T & a, T& b, C comp = {}) {
 /// Comp is a strict weak ordering. Example: equivalent a and b give `&max(a,b) == &b`.
 template <class T, class C = std::less<>>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T&(max)(T & a, T& b, C comp = {}) {
+constexpr auto(max)(T& a, T& b, C comp = {}) -> T& {
     return stlab::select_1_2(a, b, std::move(comp));
 }
 

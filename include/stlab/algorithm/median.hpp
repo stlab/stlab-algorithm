@@ -29,7 +29,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: three equivalent arguments give `&median(a,b,c) == &b`.
 template <class T, class C = std::less<>>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& median(T& a, T& b, T& c, C comp = {}) {
+constexpr auto median(T& a, T& b, T& c, C comp = {}) -> T& {
     return stlab::select_1_3(a, b, c, std::move(comp));
 }
 

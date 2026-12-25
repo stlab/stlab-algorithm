@@ -50,8 +50,11 @@ concept nonzero_reducible =
 /// tests and at most n-1 calls to op. Example: `reduce_nonzeros(values, std::plus<int>{})`.
 template <std::input_iterator I, std::sentinel_for<I> S, class Op>
     requires nonzero_reducible<Op, I>
-constexpr std::iter_value_t<I> reduce_nonzeros(
-    I first, S last, Op op, std::iter_value_t<I> zero = identity_element<Op>{}()) {
+constexpr auto reduce_nonzeros(I first,
+                               S last,
+                               Op op,
+                               std::iter_value_t<I> zero = identity_element<Op>{}())
+    -> std::iter_value_t<I> {
     using T = std::iter_value_t<I>;
     first = stlab::find_not(std::move(first), last, zero);
     if (first == last) return zero;
@@ -87,12 +90,12 @@ template <std::input_iterator I, std::sentinel_for<I> S, class Op>
                  { *i == value } -> std::convertible_to<bool>;
                  *i = value;
              }
-constexpr std::iter_value_t<I> add_to_counter(
-    I first,
-    S last,
-    Op op,
-    std::iter_value_t<I> x,
-    std::iter_value_t<I> zero = identity_element<Op>{}()) {
+constexpr auto add_to_counter(I first,
+                              S last,
+                              Op op,
+                              std::iter_value_t<I> x,
+                              std::iter_value_t<I> zero = identity_element<Op>{}())
+    -> std::iter_value_t<I> {
     if (x == zero) return zero;
     // Carry older partial reductions into the incoming newer reduction.
     for (; first != last; ++first) {
@@ -140,10 +143,8 @@ constexpr auto add_to_counter(R&& range,
 template <std::input_iterator I, std::sentinel_for<I> S, class Op>
     requires reduction_operation<Op, std::iter_value_t<I>> &&
              std::constructible_from<std::iter_value_t<I>, std::iter_reference_t<I>>
-std::iter_value_t<I> reduce_balanced(I first,
-                                     S last,
-                                     Op op,
-                                     std::iter_value_t<I> zero = identity_element<Op>{}()) {
+auto reduce_balanced(I first, S last, Op op, std::iter_value_t<I> zero = identity_element<Op>{}())
+    -> std::iter_value_t<I> {
     using T = std::iter_value_t<I>;
     std::vector<T> slots;
     // Each occupied slot holds the next power-of-two block of older operands.

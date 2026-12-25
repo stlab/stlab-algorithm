@@ -1,0 +1,17 @@
+Checks: >
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*,
+  misc-include-cleaner,
+  modernize-*,
+  performance-*,
+  -modernize-concat-nested-namespaces,
+  -performance-unnecessary-value-param
+# Version namespace macros must not be concatenated.
+# https://github.com/llvm/llvm-project/issues/256222
+# Re-enable when fixes preserve the inline namespace and its macro boundaries.
+# Generic iterator/sentinel parameters retain value semantics across instantiations.
+# https://github.com/llvm/llvm-project/issues/256223
+# Re-enable when fixes preserve mutable iterator branches.
+HeaderFilterRegex: '.*[\\/]include[\\/]stlab[\\/].*'

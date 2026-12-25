@@ -28,7 +28,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// O(k(d+1)) comparisons and O(k) iterator storage.
 /// Example: `i = advance_to_first_position(i, boundary, end)`.
 template <std::forward_iterator I, std::same_as<I>... Positions>
-constexpr I advance_to_first_position(I i, I position, Positions... positions) {
+constexpr auto advance_to_first_position(I i, I position, Positions... positions) -> I {
     while (i != position && ((i != positions) && ...))
         ++i;
     return i;

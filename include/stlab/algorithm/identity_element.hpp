@@ -36,7 +36,7 @@ struct identity_element<std::plus<T>> {
     /// The additive identity's value type.
     using result_type = T;
     /// Returns the additive identity. Example: `identity_element<std::plus<int>>{}()` is 0.
-    constexpr T operator()() const { return T(0); }
+    constexpr auto operator()() const -> T { return T(0); }
 };
 
 /// Supplies one as the identity of typed multiplication.
@@ -50,7 +50,7 @@ struct identity_element<std::multiplies<T>> {
     using result_type = T;
     /// Returns the multiplicative identity. Example: `identity_element<std::multiplies<int>>{}()`
     /// is 1.
-    constexpr T operator()() const { return T(1); }
+    constexpr auto operator()() const -> T { return T(1); }
 };
 
 /** @} */

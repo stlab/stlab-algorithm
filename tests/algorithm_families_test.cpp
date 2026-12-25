@@ -3,6 +3,8 @@
     Distributed under the Boost Software License, Version 1.0.
     (See accompanying file LICENSE or https://www.boost.org/LICENSE_1_0.txt)
 */
+#include <concepts>
+#include <cstddef>
 #include <doctest/doctest.h>
 
 // Model STLab's unversioned implementation namespace to detect inline-namespace collisions.
@@ -53,20 +55,20 @@ struct keyed {
 };
 
 struct key_less {
-    bool operator()(const keyed& a, const keyed& b) const { return a.key < b.key; }
+    auto operator()(const keyed& a, const keyed& b) const -> bool { return a.key < b.key; }
 };
 
 struct mutable_equal {
     int value;
-    bool operator==(int other) { return value == other; }
+    auto operator==(int other) -> bool { return value == other; }
 };
 
 struct mutable_left_plus {
-    int operator()(int& left, const int& right) const { return left + right; }
+    auto operator()(int& left, const int& right) const -> int { return left + right; }
 };
 
 struct mutable_left_or {
-    bool operator()(bool& left, const bool& right) const { return left || right; }
+    auto operator()(bool& left, const bool& right) const -> bool { return left || right; }
 };
 
 struct slide_value {
@@ -75,9 +77,9 @@ struct slide_value {
 
     slide_value(int value, int& moves) : value(value), moves(&moves) {}
     slide_value(const slide_value&) = delete;
-    slide_value& operator=(const slide_value&) = delete;
+    auto operator=(const slide_value&) -> slide_value& = delete;
     slide_value(slide_value&& other) noexcept : value(other.value), moves(other.moves) { ++*moves; }
-    slide_value& operator=(slide_value&& other) noexcept {
+    auto operator=(slide_value&& other) noexcept -> slide_value& {
         value = other.value;
         moves = other.moves;
         ++*moves;
@@ -93,38 +95,38 @@ struct counted_forward_iterator {
     int* current{};
     std::size_t* increments{};
 
-    int& operator*() const { return *current; }
-    counted_forward_iterator& operator++() {
+    auto operator*() const -> int& { return *current; }
+    auto operator++() -> counted_forward_iterator& {
         ++current;
         ++*increments;
         return *this;
     }
-    counted_forward_iterator operator++(int) {
+    auto operator++(int) -> counted_forward_iterator {
         auto result = *this;
         ++*this;
         return result;
     }
-    friend bool operator==(counted_forward_iterator a, counted_forward_iterator b) {
+    friend auto operator==(counted_forward_iterator a, counted_forward_iterator b) -> bool {
         return a.current == b.current;
     }
 };
 
 struct counted_forward_sentinel {
     int* end{};
-    friend bool operator==(counted_forward_iterator i, counted_forward_sentinel s) {
+    friend auto operator==(counted_forward_iterator i, counted_forward_sentinel s) -> bool {
         return i.current == s.end;
     }
 };
 
 struct pointer_sentinel {
     int* end{};
-    friend bool operator==(int* i, pointer_sentinel s) { return i == s.end; }
+    friend auto operator==(int* i, pointer_sentinel s) -> bool { return i == s.end; }
 };
 
 struct bool_proxy {
     bool* value;
     operator bool() const { return *value; }
-    bool_proxy& operator=(bool other) {
+    auto operator=(bool other) -> bool_proxy& {
         *value = other;
         return *this;
     }
@@ -134,13 +136,13 @@ struct bool_proxy_iterator {
     using value_type = bool;
     using difference_type = std::ptrdiff_t;
     bool* value;
-    bool_proxy operator*() const { return {value}; }
-    bool_proxy_iterator& operator++() {
+    auto operator*() const -> bool_proxy { return {value}; }
+    auto operator++() -> bool_proxy_iterator& {
         ++value;
         return *this;
     }
     void operator++(int) { ++*this; }
-    friend bool operator==(bool_proxy_iterator, bool_proxy_iterator) = default;
+    friend auto operator==(bool_proxy_iterator, bool_proxy_iterator) -> bool = default;
 };
 
 static_assert(std::input_iterator<bool_proxy_iterator>);
@@ -153,44 +155,48 @@ struct short_difference_iterator {
     using difference_type = short;
     using iterator_concept = std::random_access_iterator_tag;
     T* pointer{};
-    T& operator*() const { return *pointer; }
-    T& operator[](difference_type n) const { return pointer[n]; }
-    short_difference_iterator& operator++() {
+    auto operator*() const -> T& { return *pointer; }
+    auto operator[](difference_type n) const -> T& { return pointer[n]; }
+    auto operator++() -> short_difference_iterator& {
         ++pointer;
         return *this;
     }
-    short_difference_iterator operator++(int) {
+    auto operator++(int) -> short_difference_iterator {
         auto old = *this;
         ++*this;
         return old;
     }
-    short_difference_iterator& operator--() {
+    auto operator--() -> short_difference_iterator& {
         --pointer;
         return *this;
     }
-    short_difference_iterator operator--(int) {
+    auto operator--(int) -> short_difference_iterator {
         auto old = *this;
         --*this;
         return old;
     }
-    short_difference_iterator& operator+=(difference_type n) {
+    auto operator+=(difference_type n) -> short_difference_iterator& {
         pointer += n;
         return *this;
     }
-    short_difference_iterator& operator-=(difference_type n) {
+    auto operator-=(difference_type n) -> short_difference_iterator& {
         pointer -= n;
         return *this;
     }
-    friend short_difference_iterator operator+(short_difference_iterator i, difference_type n) {
+    friend auto operator+(short_difference_iterator i, difference_type n)
+        -> short_difference_iterator {
         return i += n;
     }
-    friend short_difference_iterator operator+(difference_type n, short_difference_iterator i) {
+    friend auto operator+(difference_type n, short_difference_iterator i)
+        -> short_difference_iterator {
         return i += n;
     }
-    friend short_difference_iterator operator-(short_difference_iterator i, difference_type n) {
+    friend auto operator-(short_difference_iterator i, difference_type n)
+        -> short_difference_iterator {
         return i -= n;
     }
-    friend difference_type operator-(short_difference_iterator a, short_difference_iterator b) {
+    friend auto operator-(short_difference_iterator a, short_difference_iterator b)
+        -> difference_type {
         return static_cast<difference_type>(a.pointer - b.pointer);
     }
     friend auto operator<=>(short_difference_iterator, short_difference_iterator) = default;
@@ -235,7 +241,8 @@ static_assert(!stlab::nonzero_reducible<std::negate<int>, int*>);
 } // namespace
 
 TEST_CASE("binary_find uses ordering equivalence and first matching position") {
-    std::array values{keyed{1, 0}, keyed{2, 1}, keyed{2, 2}, keyed{4, 3}};
+    std::array values{keyed{.key = 1, .identity = 0}, keyed{.key = 2, .identity = 1},
+                      keyed{.key = 2, .identity = 2}, keyed{.key = 4, .identity = 3}};
     CHECK(stlab::binary_find(values, keyed{2, 9}, key_less{}) == values.begin() + 1);
     CHECK(stlab::binary_find(values, 4, std::less<>{}, &keyed::key) == values.begin() + 3);
     CHECK(stlab::binary_find(values, 3, std::less<>{}, &keyed::key) == values.end());
@@ -247,6 +254,8 @@ TEST_CASE("binary_find uses ordering equivalence and first matching position") {
 }
 
 TEST_CASE("bounded and sentinel copies stop at the right boundary") {
+    // Built-in arrays exercise pointer and array-range overloads.
+    // NOLINTBEGIN(modernize-avoid-c-arrays)
     int source[]{1, 2, 3, 4};
     int destination[]{9, 9};
     auto result = stlab::copy_bounded(std::begin(source), std::end(source),
@@ -272,13 +281,14 @@ TEST_CASE("bounded and sentinel copies stop at the right boundary") {
     CHECK(sentinel_result.first == text + 3);
     CHECK(stlab::copy_sentinel(source, larger, 3).first == source + 2);
     CHECK(stlab::copy_sentinel(source, larger, 1).first == source);
+    // NOLINTEND(modernize-avoid-c-arrays)
 }
 
 TEST_CASE("filter permits zero or multiple outputs and position traversal exposes iterators") {
     std::istringstream input{"1 2 3"};
     std::vector<int> result;
     stlab::filter(std::ranges::istream_view<int>(input), std::back_inserter(result),
-                  [](int value, auto output) {
+                  [](int value, auto output) -> auto {
                       if (value % 2) {
                           *output++ = value;
                           *output++ = -value;
@@ -288,23 +298,23 @@ TEST_CASE("filter permits zero or multiple outputs and position traversal expose
     CHECK(result == std::vector<int>{1, -1, 3, -3});
     std::array<int, 0> empty{};
     int calls = 0;
-    stlab::filter(empty, result.begin(), [&](int, auto output) {
+    stlab::filter(empty, result.begin(), [&](int, auto output) -> auto {
         ++calls;
         return output;
     });
     CHECK(calls == 0);
-    stlab::for_each_position(result, [](auto position) { *position *= 2; });
+    stlab::for_each_position(result, [](auto& position) -> auto { *position *= 2; });
     CHECK(result == std::vector<int>{2, -2, 6, -6});
-    stlab::for_each_position(empty, [&](auto) { ++calls; });
+    stlab::for_each_position(empty, [&](auto) -> auto { ++calls; });
     CHECK(calls == 0);
     std::istringstream positions{"2 3"};
     int total = 0;
     stlab::for_each_position(std::ranges::istream_view<int>(positions),
-                             [&](auto& position) { total += *position; });
+                             [&](auto& position) -> auto { total += *position; });
     CHECK(total == 5);
     std::vector<int> written;
     stlab::for_each_position(std::counted_iterator{std::back_inserter(written), 2},
-                             std::default_sentinel, [](auto& position) { *position = 7; });
+                             std::default_sentinel, [](auto& position) -> auto { *position = 7; });
     CHECK(written == std::vector<int>{7, 7});
 }
 
@@ -314,7 +324,7 @@ TEST_CASE("find helpers identify the first maximal matching run") {
     auto run = stlab::find_range(values, 2);
     CHECK(std::distance(run.first, run.second) == 2);
     CHECK(*run.second == 3);
-    auto odds = stlab::find_range_if(values, [](int x) { return x % 2 != 0; });
+    auto odds = stlab::find_range_if(values, [](int x) -> bool { return x % 2 != 0; });
     CHECK(odds.first == values.begin());
     CHECK(std::distance(odds.first, odds.second) == 1);
     CHECK(stlab::find_range(values, 7) == std::pair{values.end(), values.end()});
@@ -331,7 +341,7 @@ TEST_CASE("find helpers identify the first maximal matching run") {
 TEST_CASE("find_range_if tests each element only once") {
     std::array values{1, 2, 2, 3};
     int calls = 0;
-    auto result = stlab::find_range_if(values, [&](int value) {
+    auto result = stlab::find_range_if(values, [&](int value) -> bool {
         ++calls;
         return value == 2;
     });
@@ -343,7 +353,7 @@ TEST_CASE("binary_find retains the end found while measuring an unsized range") 
     std::array<int, 128> values;
     std::iota(values.begin(), values.end(), 0);
     std::size_t increments = 0;
-    counted_forward_iterator first{values.data(), &increments};
+    counted_forward_iterator first{.current = values.data(), .increments = &increments};
     auto result =
         stlab::binary_find(first, counted_forward_sentinel{values.data() + values.size()}, -1);
     CHECK(result.current == values.data() + values.size());
@@ -353,7 +363,7 @@ TEST_CASE("binary_find retains the end found while measuring an unsized range") 
 TEST_CASE("binary_find handles hits and misses with a distinct unsized sentinel") {
     std::array values{1, 2, 2, 4};
     std::size_t increments = 0;
-    counted_forward_iterator first{values.data(), &increments};
+    counted_forward_iterator first{.current = values.data(), .increments = &increments};
     counted_forward_sentinel last{values.data() + values.size()};
     CHECK(stlab::binary_find(first, last, 2).current == values.data() + 1);
     CHECK(stlab::binary_find(first, last, 3).current == values.data() + values.size());
@@ -370,13 +380,13 @@ TEST_CASE("find helpers preserve mutable element references") {
 
 TEST_CASE("gather stably surrounds the pivot") {
     std::vector<int> values{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
-    auto even = [](int x) { return x % 2 == 0; };
+    auto even = [](int x) -> bool { return x % 2 == 0; };
     auto gathered = stlab::gather(values, values.begin() + 4, even);
     CHECK(values == std::vector<int>{1, 3, 0, 2, 4, 6, 8, 5, 7, 9});
     CHECK(gathered == std::pair{values.begin() + 2, values.begin() + 7});
-    CHECK(stlab::gather(values, values.begin(), [](int) { return false; }) ==
+    CHECK(stlab::gather(values, values.begin(), [](int) -> bool { return false; }) ==
           std::pair{values.begin(), values.begin()});
-    CHECK(stlab::gather(values, values.end(), [](int) { return true; }) ==
+    CHECK(stlab::gather(values, values.end(), [](int) -> bool { return true; }) ==
           std::pair{values.begin(), values.end()});
     values.clear();
     CHECK(stlab::gather(values, values.begin(), even) == std::pair{values.end(), values.end()});
@@ -384,7 +394,7 @@ TEST_CASE("gather stably surrounds the pivot") {
 
 TEST_CASE("gather accepts a predicate on mutable element references") {
     std::vector<int> values{1, 2, 3, 4};
-    auto is_even = [](int& value) { return value % 2 == 0; };
+    auto is_even = [](int& value) -> bool { return value % 2 == 0; };
     auto gathered = stlab::gather(values, values.begin() + 2, is_even);
     CHECK(values == std::vector<int>{1, 2, 4, 3});
     CHECK(gathered == std::pair{values.begin() + 1, values.begin() + 3});
@@ -399,7 +409,10 @@ TEST_CASE("iota returns its next value and identities and other_of retain their 
     CHECK(stlab::iota(std::counted_iterator{std::back_inserter(appended), 2}, std::default_sentinel,
                       9) == 11);
     CHECK(appended == std::vector<int>{9, 10});
+    // Typed functors select the corresponding identity_element specializations.
+    // NOLINTNEXTLINE(modernize-use-transparent-functors)
     CHECK(stlab::identity_element<std::plus<int>>{}() == 0);
+    // NOLINTNEXTLINE(modernize-use-transparent-functors)
     CHECK(stlab::identity_element<std::multiplies<int>>{}() == 1);
     std::pair pair{2, 3};
     CHECK(&stlab::other_of(pair, 2) == &pair.second);
@@ -423,10 +436,11 @@ TEST_CASE("stable reference selection preserves identity across every key arrang
     for (int a = 0; a != 3; ++a)
         for (int b = 0; b != 3; ++b)
             for (int c = 0; c != 3; ++c) {
-                std::array values{keyed{a, 0}, keyed{b, 1}, keyed{c, 2}};
+                std::array values{keyed{.key = a, .identity = 0}, keyed{.key = b, .identity = 1},
+                                  keyed{.key = c, .identity = 2}};
                 std::array order{&values[0], &values[1], &values[2]};
-                std::stable_sort(order.begin(), order.end(),
-                                 [](auto x, auto y) { return x->key < y->key; });
+                std::ranges::stable_sort(order,
+                                         [](auto x, auto y) -> auto { return x->key < y->key; });
                 auto& [x, y, z] = values;
                 CHECK(&stlab::select_0_2(x, y, key_less{}) == (b < a ? &y : &x));
                 CHECK(&stlab::select_1_2(x, y, key_less{}) == (b < a ? &x : &y));
@@ -453,7 +467,8 @@ TEST_CASE("stable reference selection preserves identity across every key arrang
 }
 
 TEST_CASE("mutable clamp borrows bounds only outside them and preserves equivalent input") {
-    keyed low{1, 0}, value{1, 1}, high{3, 2};
+    keyed low{.key = 1, .identity = 0}, value{.key = 1, .identity = 1},
+        high{.key = 3, .identity = 2};
     CHECK(&stlab::clamp(value, low, high, key_less{}) == &value);
     value.key = 0;
     CHECK(&stlab::clamp(value, low, high, key_less{}) == &low);
@@ -478,7 +493,7 @@ TEST_CASE("balanced reduction preserves operand order and binary-counter groupin
     CHECK(stlab::reduce_nonzeros(values, std::plus<>{}, std::string{}) == "abcdefg");
     CHECK(stlab::reduce_balanced(values, std::plus<>{}, std::string{}) == "abcdefg");
     std::vector<std::pair<std::string, std::string>> combinations;
-    auto concatenation = [&](const std::string& a, const std::string& b) {
+    auto concatenation = [&](const std::string& a, const std::string& b) -> std::string {
         combinations.emplace_back(a, b);
         return a + b;
     };
@@ -510,7 +525,7 @@ TEST_CASE("balanced reduction preserves operand order and binary-counter groupin
     std::array cancelling{1, -1, 0, 2};
     CHECK(stlab::reduce_nonzeros(
               cancelling,
-              [&](int a, int b) {
+              [&](int a, int b) -> int {
                   integer_combinations.emplace_back(a, b);
                   return a + b;
               },
@@ -532,6 +547,8 @@ TEST_CASE("reductions accept mutable-left operations with proxy counter slots") 
 }
 
 TEST_CASE("counter accepts a proxy writable without const assignment") {
+    // The proxy iterator below borrows contiguous bool storage.
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
     bool slots[]{true, true};
     CHECK(stlab::add_to_counter(bool_proxy_iterator{slots}, bool_proxy_iterator{slots + 2},
                                 mutable_left_or{}, true, false));
@@ -564,10 +581,10 @@ TEST_CASE("rotate returns old and new middle positions in sequence order for for
 TEST_CASE("advance_to_first_position stops at the earliest reachable position") {
     std::array values{0, 1, 2, 3, 4};
     std::size_t increments = 0;
-    counted_forward_iterator current{values.data() + 1, &increments};
-    counted_forward_iterator earlier{values.data(), &increments};
-    counted_forward_iterator later{values.data() + 4, &increments};
-    counted_forward_iterator nearest{values.data() + 3, &increments};
+    counted_forward_iterator current{.current = values.data() + 1, .increments = &increments};
+    counted_forward_iterator earlier{.current = values.data(), .increments = &increments};
+    counted_forward_iterator later{.current = values.data() + 4, .increments = &increments};
+    counted_forward_iterator nearest{.current = values.data() + 3, .increments = &increments};
     auto result = stlab::advance_to_first_position(current, earlier, later, nearest);
     CHECK(current.current == values.data() + 1);
     CHECK(result == nearest);
@@ -582,13 +599,14 @@ TEST_CASE("advance_to_first_position stops at the earliest reachable position") 
     CHECK(current == later);
     CHECK(increments == 3);
 
-    counted_forward_iterator end{values.data() + values.size(), &increments};
+    counted_forward_iterator end{.current = values.data() + values.size(),
+                                 .increments = &increments};
     current = stlab::advance_to_first_position(current, end);
     CHECK(current == end);
     CHECK(increments == 4);
 
     result = stlab::advance_to_first_position(
-        counted_forward_iterator{values.data() + 4, &increments}, end);
+        counted_forward_iterator{.current = values.data() + 4, .increments = &increments}, end);
     CHECK(result == end);
     CHECK(increments == 5);
 }
@@ -609,7 +627,7 @@ TEST_CASE("slide moves each subrange to every position and returns its new bound
                                     selected.end());
                 }
 
-                auto check = [&](auto& values) {
+                auto check = [&](auto& values) -> auto {
                     auto begin = values.begin();
                     auto result = stlab::slide(
                         values,
@@ -684,13 +702,15 @@ TEST_CASE("slide does not move elements when the position lies in the subrange")
 TEST_CASE("slide accepts a forward range with a distinct sentinel") {
     std::array values{0, 1, 2, 3, 4};
     std::size_t increments = 0;
-    counted_forward_iterator first{values.data(), &increments};
+    counted_forward_iterator first{.current = values.data(), .increments = &increments};
     auto range =
         std::ranges::subrange(first, counted_forward_sentinel{values.data() + values.size()});
-    auto selected = std::ranges::subrange(counted_forward_iterator{values.data() + 1, &increments},
-                                          counted_forward_iterator{values.data() + 3, &increments});
-    auto result =
-        stlab::slide(range, selected, counted_forward_iterator{values.data() + 5, &increments});
+    auto selected = std::ranges::subrange(
+        counted_forward_iterator{.current = values.data() + 1, .increments = &increments},
+        counted_forward_iterator{.current = values.data() + 3, .increments = &increments});
+    auto result = stlab::slide(
+        range, selected,
+        counted_forward_iterator{.current = values.data() + 5, .increments = &increments});
     CHECK(values == std::array{0, 3, 4, 1, 2});
     CHECK(result.begin().current == values.data() + 3);
     CHECK(result.end().current == values.data() + 5);
@@ -700,8 +720,8 @@ TEST_CASE("rotate avoids a separate length scan for forward iterators") {
     std::array<int, 128> values;
     std::iota(values.begin(), values.end(), 0);
     std::size_t increments = 0;
-    counted_forward_iterator first{values.data(), &increments};
-    counted_forward_iterator middle{values.data() + 64, &increments};
+    counted_forward_iterator first{.current = values.data(), .increments = &increments};
+    counted_forward_iterator middle{.current = values.data() + 64, .increments = &increments};
 
     auto result = stlab::rotate(first, middle, counted_forward_sentinel{values.data() + 128});
 
@@ -723,10 +743,11 @@ TEST_CASE("rotate handles every small split with distinct sentinels and bidirect
             std::ranges::rotate(expected, expected.begin() + split);
 
             std::size_t increments = 0;
-            counted_forward_iterator first{values.data(), &increments};
-            auto result =
-                stlab::rotate(first, counted_forward_iterator{values.data() + split, &increments},
-                              counted_forward_sentinel{values.data() + size});
+            counted_forward_iterator first{.current = values.data(), .increments = &increments};
+            auto result = stlab::rotate(first,
+                                        counted_forward_iterator{.current = values.data() + split,
+                                                                 .increments = &increments},
+                                        counted_forward_sentinel{values.data() + size});
             CHECK(result.first.current == values.data() + std::min(split, size - split));
             CHECK(result.second.current == values.data() + std::max(split, size - split));
             CHECK(std::ranges::equal(std::ranges::subrange(values.begin(), values.begin() + size),
@@ -751,7 +772,7 @@ TEST_CASE("strict sortedness rejects adjacent equivalence unlike standard sorted
     CHECK(stlab::is_strictly_sorted(increasing));
     std::array decreasing{3, 2, 1};
     CHECK(stlab::is_strictly_sorted(decreasing, std::greater<>{}));
-    std::array projected{keyed{1, 0}, keyed{2, 1}};
+    std::array projected{keyed{.key = 1, .identity = 0}, keyed{.key = 2, .identity = 1}};
     CHECK(stlab::is_strictly_sorted(projected, std::less<>{}, &keyed::key));
     std::array<int, 0> empty{};
     CHECK(stlab::strictly_sorted_until(empty) == empty.end());
@@ -761,7 +782,8 @@ TEST_CASE("strict sortedness rejects adjacent equivalence unlike standard sorted
 }
 
 TEST_CASE("strict sortedness accepts a projection on mutable element references") {
-    std::array values{keyed{1, 0}, keyed{2, 1}, keyed{2, 2}};
-    auto key = [](keyed& value) { return value.key; };
+    std::array values{keyed{.key = 1, .identity = 0}, keyed{.key = 2, .identity = 1},
+                      keyed{.key = 2, .identity = 2}};
+    auto key = [](keyed& value) -> int { return value.key; };
     CHECK(stlab::strictly_sorted_until(values, std::less<>{}, key) == values.begin() + 2);
 }

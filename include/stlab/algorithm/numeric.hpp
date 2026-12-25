@@ -36,7 +36,7 @@ template <std::forward_iterator I, std::sentinel_for<I> S>
     requires requires(I i) {
         { (*i - *i) < (*i - *i) } -> std::convertible_to<bool>;
     }
-constexpr I max_adjacent_difference(I first, S last) {
+constexpr auto max_adjacent_difference(I first, S last) -> I {
     if (first == last) return first;
     I current = std::next(first);
     if (current == last) return first;
