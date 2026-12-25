@@ -29,7 +29,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: `iota(values, 4)` fills three elements with 4, 5, 6 and returns 7.
 template <std::input_or_output_iterator I, std::sentinel_for<I> S, std::move_constructible T>
     requires std::indirectly_writable<I, const T&> && requires(T& value) { ++value; }
-constexpr T iota(I first, S last, T value) {
+constexpr auto iota(I first, S last, T value) -> T {
     // Retain the final value rather than discarding it as std::iota does.
     for (; first != last; ++first, ++value)
         *first = value;
@@ -42,7 +42,7 @@ constexpr T iota(I first, S last, T value) {
 template <std::ranges::range R, std::move_constructible T>
     requires std::indirectly_writable<std::ranges::iterator_t<R>, const T&> &&
              requires(T& value) { ++value; }
-constexpr T iota(R&& range, T value) {
+constexpr auto iota(R&& range, T value) -> T {
     return stlab::iota(std::ranges::begin(range), std::ranges::end(range), std::move(value));
 }
 

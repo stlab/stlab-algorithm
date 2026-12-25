@@ -17,6 +17,9 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+// T& deduces only from lvalues, including const lvalues; results borrow those arguments.
+// NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
+
 /** @addtogroup stlab_sorting_algorithms
  *  @{
  */
@@ -26,7 +29,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: `&select_0_2(a, b, comp) == &a` when a and b are equivalent.
 template <class T, class C>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& select_0_2(T& a, T& b, C comp) {
+constexpr auto select_0_2(T& a, T& b, C comp) -> T& {
     return std::invoke(comp, b, a) ? b : a;
 }
 
@@ -35,7 +38,7 @@ constexpr T& select_0_2(T& a, T& b, C comp) {
 /// Example: `&select_1_2(a, b, comp) == &b` when a and b are equivalent.
 template <class T, class C>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& select_1_2(T& a, T& b, C comp) {
+constexpr auto select_1_2(T& a, T& b, C comp) -> T& {
     return std::invoke(comp, b, a) ? a : b;
 }
 
@@ -44,7 +47,7 @@ constexpr T& select_1_2(T& a, T& b, C comp) {
 /// Comp is a strict weak ordering. Example: three equivalent arguments select b.
 template <class T, class C>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& select_1_3_ac(T& a, T& b, T& c, C comp) {
+constexpr auto select_1_3_ac(T& a, T& b, T& c, C comp) -> T& {
     return std::invoke(comp, b, a) ? a : stlab::select_0_2(b, c, std::ref(comp));
 }
 
@@ -53,7 +56,7 @@ constexpr T& select_1_3_ac(T& a, T& b, T& c, C comp) {
 /// Comp is a strict weak ordering. Example: three equivalent arguments select b.
 template <class T, class C>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& select_1_3_ab(T& a, T& b, T& c, C comp) {
+constexpr auto select_1_3_ab(T& a, T& b, T& c, C comp) -> T& {
     return std::invoke(comp, c, b) ? stlab::select_1_2(a, c, std::ref(comp)) : b;
 }
 
@@ -62,12 +65,14 @@ constexpr T& select_1_3_ab(T& a, T& b, T& c, C comp) {
 /// Uses at most three comparisons. Example: three equivalent arguments select b.
 template <class T, class C>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& select_1_3(T& a, T& b, T& c, C comp) {
+constexpr auto select_1_3(T& a, T& b, T& c, C comp) -> T& {
     return std::invoke(comp, b, a) ? stlab::select_1_3_ab(b, a, c, std::ref(comp)) :
                                      stlab::select_1_3_ab(a, b, c, std::ref(comp));
 }
 
 /** @} */
+
+// NOLINTEND(bugprone-return-const-ref-from-parameter)
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

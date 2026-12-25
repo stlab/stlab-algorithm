@@ -1,4 +1,7 @@
 #include <doctest/doctest.h>
+#include <stlab/algorithm/config.hpp>
+#include <stlab/iterator/node_concepts.hpp>
+#include <stlab/iterator/set_next.hpp>
 
 #include <stlab/algorithm/node_reverse.hpp>
 
@@ -109,9 +112,9 @@ static_assert(!stlab::forward_node_iterator<int*>);
 static_assert(!stlab::forward_node_iterator<std::istream_iterator<int>>);
 
 TEST_CASE("set_next changes the successor without changing node values") {
-    node end{0, nullptr};
-    node b{2, &end};
-    node a{1, &end};
+    node end{.value = 0, .next = nullptr};
+    node b{.value = 2, .next = &end};
+    node a{.value = 1, .next = &end};
 
     stlab::unsafe::set_next(node_iterator{&a}, node_iterator{&b});
     CHECK(a.next == &b);
@@ -125,11 +128,11 @@ TEST_CASE("set_next changes the successor without changing node values") {
 }
 
 TEST_CASE("splice_node_range inserts a whole chain before the old successor") {
-    node end{0, nullptr};
-    node d{4, &end};
-    node c{3, &end};
-    node b{2, &c};
-    node a{1, &d};
+    node end{.value = 0, .next = nullptr};
+    node d{.value = 4, .next = &end};
+    node c{.value = 3, .next = &end};
+    node b{.value = 2, .next = &c};
+    node a{.value = 1, .next = &d};
 
     stlab::unsafe::splice_node_range(node_iterator{&a}, node_iterator{&b}, node_iterator{&c});
     CHECK(a.next == &b);
@@ -143,9 +146,9 @@ TEST_CASE("splice_node_range inserts a whole chain before the old successor") {
 }
 
 TEST_CASE("splice_node_range inserts a singleton chain before the end") {
-    node end{0, nullptr};
-    node b{2, &end};
-    node a{1, &end};
+    node end{.value = 0, .next = nullptr};
+    node b{.value = 2, .next = &end};
+    node a{.value = 1, .next = &end};
 
     stlab::unsafe::splice_node_range(node_iterator{&a}, node_iterator{&b}, node_iterator{&b});
     CHECK(a.next == &b);
@@ -153,10 +156,10 @@ TEST_CASE("splice_node_range inserts a singleton chain before the end") {
 }
 
 TEST_CASE("skip_next_node bypasses an interior or final node") {
-    node end{0, nullptr};
-    node c{3, &end};
-    node b{2, &c};
-    node a{1, &b};
+    node end{.value = 0, .next = nullptr};
+    node c{.value = 3, .next = &end};
+    node b{.value = 2, .next = &c};
+    node a{.value = 1, .next = &b};
 
     SUBCASE("interior") {
         stlab::unsafe::skip_next_node(node_iterator{&a});
@@ -174,11 +177,11 @@ TEST_CASE("skip_next_node bypasses an interior or final node") {
 }
 
 TEST_CASE("skip_node preserves reciprocal links at each list position") {
-    bidirectional_node before{0, nullptr, nullptr};
-    bidirectional_node end{0, nullptr, nullptr};
-    bidirectional_node c{3, &end, nullptr};
-    bidirectional_node b{2, &c, nullptr};
-    bidirectional_node a{1, &b, &before};
+    bidirectional_node before{.value = 0, .next = nullptr, .prev = nullptr};
+    bidirectional_node end{.value = 0, .next = nullptr, .prev = nullptr};
+    bidirectional_node c{.value = 3, .next = &end, .prev = nullptr};
+    bidirectional_node b{.value = 2, .next = &c, .prev = nullptr};
+    bidirectional_node a{.value = 1, .next = &b, .prev = &before};
     before.next = &a;
     b.prev = &a;
     c.prev = &b;
@@ -210,11 +213,11 @@ TEST_CASE("skip_node preserves reciprocal links at each list position") {
 }
 
 TEST_CASE("reverse_append reverses a prefix onto a nonempty tail") {
-    node end{0, nullptr};
-    node tail{3, &end};
-    node stop{4, &end};
-    node b{2, &stop};
-    node a{1, &b};
+    node end{.value = 0, .next = nullptr};
+    node tail{.value = 3, .next = &end};
+    node stop{.value = 4, .next = &end};
+    node b{.value = 2, .next = &stop};
+    node a{.value = 1, .next = &b};
 
     auto first = stlab::unsafe::reverse_append(node_iterator{&a}, node_iterator{&stop},
                                                node_iterator{&tail});
@@ -230,10 +233,10 @@ TEST_CASE("reverse_append reverses a prefix onto a nonempty tail") {
 }
 
 TEST_CASE("reverse_append handles empty and singleton ranges with a distinct tail") {
-    node end{0, nullptr};
-    node tail{2, &end};
-    node stop{0, &end};
-    node a{1, &stop};
+    node end{.value = 0, .next = nullptr};
+    node tail{.value = 2, .next = &end};
+    node stop{.value = 0, .next = &end};
+    node a{.value = 1, .next = &stop};
 
     CHECK(stlab::unsafe::reverse_append(node_iterator{&stop}, node_iterator{&stop},
                                         node_iterator{&tail})
@@ -247,10 +250,10 @@ TEST_CASE("reverse_append handles empty and singleton ranges with a distinct tai
 }
 
 TEST_CASE("reverse_append accepts a range and preserves its stored bounds") {
-    node end{0, nullptr};
-    node tail{3, &end};
-    node b{2, &end};
-    node a{1, &b};
+    node end{.value = 0, .next = nullptr};
+    node tail{.value = 3, .next = &end};
+    node b{.value = 2, .next = &end};
+    node a{.value = 1, .next = &b};
     const auto range = std::ranges::subrange(node_iterator{&a}, node_iterator{&end});
 
     auto first = stlab::unsafe::reverse_append(range, node_iterator{&tail});
@@ -266,10 +269,10 @@ TEST_CASE("reverse_append accepts a range and preserves its stored bounds") {
 }
 
 TEST_CASE("reverse_nodes reverses links without changing values") {
-    node end{0, nullptr};
-    node c{3, &end};
-    node b{2, &c};
-    node a{1, &b};
+    node end{.value = 0, .next = nullptr};
+    node c{.value = 3, .next = &end};
+    node b{.value = 2, .next = &c};
+    node a{.value = 1, .next = &b};
 
     auto first = stlab::unsafe::reverse_nodes(node_iterator{&a}, node_iterator{&end});
     CHECK(first.current == &c);
@@ -282,8 +285,8 @@ TEST_CASE("reverse_nodes reverses links without changing values") {
 }
 
 TEST_CASE("reverse_nodes handles empty and singleton ranges") {
-    node end{0, nullptr};
-    node a{1, &end};
+    node end{.value = 0, .next = nullptr};
+    node a{.value = 1, .next = &end};
 
     CHECK(stlab::unsafe::reverse_nodes(node_iterator{&end}, node_iterator{&end}).current == &end);
     CHECK(stlab::unsafe::reverse_nodes(node_iterator{&a}, node_iterator{&end}).current == &a);
@@ -291,9 +294,9 @@ TEST_CASE("reverse_nodes handles empty and singleton ranges") {
 }
 
 TEST_CASE("reverse_nodes accepts a standard iterator subrange") {
-    node end{0, nullptr};
-    node b{2, &end};
-    node a{1, &b};
+    node end{.value = 0, .next = nullptr};
+    node b{.value = 2, .next = &end};
+    node a{.value = 1, .next = &b};
     auto range = std::ranges::subrange(node_iterator{&a}, node_iterator{&end});
 
     auto first = stlab::unsafe::reverse_nodes(range);
@@ -307,8 +310,8 @@ TEST_CASE("reverse_nodes accepts a standard iterator subrange") {
 }
 
 TEST_CASE("reverse_nodes accepts empty and singleton const range views") {
-    node end{0, nullptr};
-    node a{1, &end};
+    node end{.value = 0, .next = nullptr};
+    node a{.value = 1, .next = &end};
     const auto empty = std::ranges::subrange(node_iterator{&end}, node_iterator{&end});
     const auto singleton = std::ranges::subrange(node_iterator{&a}, node_iterator{&end});
 

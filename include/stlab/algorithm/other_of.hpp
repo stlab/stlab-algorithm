@@ -35,7 +35,7 @@ template <class P, class T, class C = std::equal_to<>>
         requires std::is_lvalue_reference_v<decltype(std::get<0>(pair))>;
         { std::invoke(pred, std::get<0>(pair), x) } -> std::convertible_to<bool>;
     }
-constexpr decltype(auto) other_of(P& pair, const T& x, C pred = {}) {
+constexpr auto other_of(P& pair, const T& x, C pred = {}) -> decltype(auto) {
     return (std::invoke(pred, std::get<0>(pair), x) ? std::get<1>(pair) : std::get<0>(pair));
 }
 

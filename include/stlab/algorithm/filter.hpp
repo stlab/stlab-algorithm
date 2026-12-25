@@ -33,7 +33,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 template <std::input_iterator I, std::sentinel_for<I> S, class O, class F>
     requires std::invocable<F&, std::iter_reference_t<I>, O> &&
              std::assignable_from<O&, std::invoke_result_t<F&, std::iter_reference_t<I>, O>>
-constexpr O filter(I first, S last, O output, F op) {
+constexpr auto filter(I first, S last, O output, F op) -> O {
     // Each invocation chooses how far to advance the output state.
     for (; first != last; ++first)
         output = std::invoke(op, *first, std::move(output));
@@ -47,7 +47,7 @@ template <std::ranges::input_range R, class O, class F>
     requires std::invocable<F&, std::ranges::range_reference_t<R>, O> &&
              std::assignable_from<O&,
                                   std::invoke_result_t<F&, std::ranges::range_reference_t<R>, O>>
-constexpr O filter(R&& range, O output, F op) {
+constexpr auto filter(R&& range, O output, F op) -> O {
     return stlab::filter(std::ranges::begin(range), std::ranges::end(range), std::move(output),
                          std::move(op));
 }

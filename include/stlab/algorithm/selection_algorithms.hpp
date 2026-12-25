@@ -26,6 +26,9 @@
 namespace stlab {
 STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 
+// Selection operations intentionally pair same-typed operand states and interval bounds.
+// NOLINTBEGIN(bugprone-easily-swappable-parameters)
+
 /** @addtogroup stlab_selection_algorithms
  *  @{
  */
@@ -75,7 +78,7 @@ concept selection_result =
 
 /// Membership before the first boundary, or after a processed boundary.
 /// Example: selected with no boundaries represents the universal selection.
-enum class selection_state {
+enum class selection_state : bool {
     unselected, ///< The region is not selected.
     selected    ///< The region is selected.
 };
@@ -99,13 +102,13 @@ concept offset_boundaries =
     std::ranges::forward_range<R> && selection_index<std::ranges::range_value_t<R>>;
 
 /// Converts Boolean membership to an explicit selection state.
-constexpr selection_state state(bool selected) {
+constexpr auto state(bool selected) -> selection_state {
     return selected ? selection_state::selected : selection_state::unselected;
 }
 
 /// Observes a range's initial membership, or uses the state of a plain boundary range.
 template <class R>
-selection_state initial_state(R& range, selection_state fallback) {
+auto initial_state(R& range, selection_state fallback) -> selection_state {
     if constexpr (requires {
                       { range.start_selected() } -> std::convertible_to<bool>;
                   })
@@ -119,14 +122,14 @@ selection_state initial_state(R& range, selection_state fallback) {
 /// Boundaries are strictly ordered by comp. Equivalent boundaries toggle together.
 /// Takes O(B1+B2) comparisons/increments and visits, with constant auxiliary space.
 template <class I1, class S1, class I2, class S2, class C, class F>
-bool sweep(I1& left,
+auto sweep(I1& left,
            S1 left_last,
            I2& right,
            S2 right_last,
            bool& left_inside,
            bool& right_inside,
            C& comp,
-           F& visit) {
+           F& visit) -> bool {
     while (left != left_last || right != right_last) {
         if (right == right_last || (left != left_last && std::invoke(comp, *left, *right))) {
             left_inside = !left_inside;
@@ -150,7 +153,7 @@ bool sweep(I1& left,
 /// Tests all or any merged regions, including the initial and final regions.
 /// Takes O(B1+B2) comparisons/increments and predicate calls, stopping on a decisive region.
 template <class I1, class S1, class I2, class S2, class P, class C>
-bool test(I1 left,
+auto test(I1 left,
           S1 left_last,
           I2 right,
           S2 right_last,
@@ -158,11 +161,11 @@ bool test(I1 left,
           C& comp,
           selection_state left_state,
           selection_state right_state,
-          bool all) {
+          bool all) -> bool {
     bool a = left_state == selection_state::selected;
     bool b = right_state == selection_state::selected;
     if (bool(std::invoke(pred, a, b)) != all) return !all;
-    auto visit = [&](auto&&) { return bool(std::invoke(pred, a, b)) == all; };
+    auto visit = [&](auto&&) -> auto { return bool(std::invoke(pred, a, b)) == all; };
     return selection_detail::sweep(left, left_last, right, right_last, a, b, comp, visit) ? all :
                                                                                             !all;
 }
@@ -186,20 +189,20 @@ template <std::input_iterator I1,
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::predicate<P&, bool, bool> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-selection_combine_result<O> selection_combine(I1 left,
-                                              S1 left_last,
-                                              I2 right,
-                                              S2 right_last,
-                                              O output,
-                                              selection_state left_state,
-                                              selection_state right_state,
-                                              P pred,
-                                              C comp) {
+auto selection_combine(I1 left,
+                       S1 left_last,
+                       I2 right,
+                       S2 right_last,
+                       O output,
+                       selection_state left_state,
+                       selection_state right_state,
+                       P pred,
+                       C comp) -> selection_combine_result<O> {
     bool left_inside = left_state == selection_state::selected;
     bool right_inside = right_state == selection_state::selected;
     const bool initial = std::invoke(pred, left_inside, right_inside);
     bool previous = initial;
-    auto visit = [&](auto&& boundary) {
+    auto visit = [&](auto&& boundary) -> auto {
         const bool current = std::invoke(pred, left_inside, right_inside);
         if (previous != current) {
             *output = std::forward<decltype(boundary)>(boundary);
@@ -228,14 +231,14 @@ template <std::ranges::input_range R1,
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<R1>,
                                     std::ranges::range_reference_t<R2>>
-selection_combine_result<O> selection_combine(
-    R1&& left,
-    R2&& right,
-    O output,
-    P pred,
-    C comp = {},
-    selection_state left_state = selection_state::unselected,
-    selection_state right_state = selection_state::unselected) {
+auto selection_combine(R1&& left,
+                       R2&& right,
+                       O output,
+                       P pred,
+                       C comp = {},
+                       selection_state left_state = selection_state::unselected,
+                       selection_state right_state = selection_state::unselected)
+    -> selection_combine_result<O> {
     return stlab::selection_combine(
         std::ranges::begin(left), std::ranges::end(left), std::ranges::begin(right),
         std::ranges::end(right), std::move(output),
@@ -253,14 +256,14 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-O selection_union(I1 first1,
-                  S1 last1,
-                  I2 first2,
-                  S2 last2,
-                  O output,
-                  C comp = {},
-                  selection_state inside1 = selection_state::unselected,
-                  selection_state inside2 = selection_state::unselected) {
+auto selection_union(I1 first1,
+                     S1 last1,
+                     I2 first2,
+                     S2 last2,
+                     O output,
+                     C comp = {},
+                     selection_state inside1 = selection_state::unselected,
+                     selection_state inside2 = selection_state::unselected) -> O {
     return stlab::selection_combine(std::move(first1), last1, std::move(first2), last2,
                                     std::move(output), inside1, inside2, std::logical_or<>{},
                                     std::move(comp))
@@ -277,14 +280,14 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-O selection_intersection(I1 first1,
-                         S1 last1,
-                         I2 first2,
-                         S2 last2,
-                         O output,
-                         C comp = {},
-                         selection_state inside1 = selection_state::unselected,
-                         selection_state inside2 = selection_state::unselected) {
+auto selection_intersection(I1 first1,
+                            S1 last1,
+                            I2 first2,
+                            S2 last2,
+                            O output,
+                            C comp = {},
+                            selection_state inside1 = selection_state::unselected,
+                            selection_state inside2 = selection_state::unselected) -> O {
     return stlab::selection_combine(std::move(first1), last1, std::move(first2), last2,
                                     std::move(output), inside1, inside2, std::logical_and<>{},
                                     std::move(comp))
@@ -301,17 +304,17 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-O selection_difference(I1 first1,
-                       S1 last1,
-                       I2 first2,
-                       S2 last2,
-                       O output,
-                       C comp = {},
-                       selection_state inside1 = selection_state::unselected,
-                       selection_state inside2 = selection_state::unselected) {
+auto selection_difference(I1 first1,
+                          S1 last1,
+                          I2 first2,
+                          S2 last2,
+                          O output,
+                          C comp = {},
+                          selection_state inside1 = selection_state::unselected,
+                          selection_state inside2 = selection_state::unselected) -> O {
     return stlab::selection_combine(
                std::move(first1), last1, std::move(first2), last2, std::move(output), inside1,
-               inside2, [](bool a, bool b) { return a && !b; }, std::move(comp))
+               inside2, [](bool a, bool b) -> auto { return a && !b; }, std::move(comp))
         .out;
 }
 
@@ -325,17 +328,18 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::indirectly_copyable<I1, O> && std::indirectly_copyable<I2, O> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-O selection_symmetric_difference(I1 first1,
-                                 S1 last1,
-                                 I2 first2,
-                                 S2 last2,
-                                 O output,
-                                 C comp = {},
-                                 selection_state inside1 = selection_state::unselected,
-                                 selection_state inside2 = selection_state::unselected) {
+auto selection_symmetric_difference(I1 first1,
+                                    S1 last1,
+                                    I2 first2,
+                                    S2 last2,
+                                    O output,
+                                    C comp = {},
+                                    selection_state inside1 = selection_state::unselected,
+                                    selection_state inside2 = selection_state::unselected) -> O {
     return stlab::selection_combine(
                std::move(first1), last1, std::move(first2), last2, std::move(output), inside1,
-               inside2, [](bool left, bool right) { return left != right; }, std::move(comp))
+               inside2, [](bool left, bool right) -> auto { return left != right; },
+               std::move(comp))
         .out;
 }
 
@@ -352,14 +356,14 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::predicate<P&, bool, bool> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-bool selection_all_of(I1 left,
+auto selection_all_of(I1 left,
                       S1 left_last,
                       I2 right,
                       S2 right_last,
                       P pred,
                       C comp = {},
                       selection_state left_state = selection_state::unselected,
-                      selection_state right_state = selection_state::unselected) {
+                      selection_state right_state = selection_state::unselected) -> bool {
     return selection_detail::test(std::move(left), left_last, std::move(right), right_last, pred,
                                   comp, left_state, right_state, true);
 }
@@ -374,14 +378,14 @@ template <std::input_iterator I1,
           class C = std::less<>>
     requires std::predicate<P&, bool, bool> &&
              std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-bool selection_any_of(I1 left,
+auto selection_any_of(I1 left,
                       S1 left_last,
                       I2 right,
                       S2 right_last,
                       P pred,
                       C comp = {},
                       selection_state left_state = selection_state::unselected,
-                      selection_state right_state = selection_state::unselected) {
+                      selection_state right_state = selection_state::unselected) -> bool {
     return selection_detail::test(std::move(left), left_last, std::move(right), right_last, pred,
                                   comp, left_state, right_state, false);
 }
@@ -393,12 +397,12 @@ template <std::ranges::input_range R1, std::ranges::input_range R2, class P, cla
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<R1>,
                                     std::ranges::range_reference_t<R2>>
-bool selection_all_of(R1&& left,
+auto selection_all_of(R1&& left,
                       R2&& right,
                       P pred,
                       C comp = {},
                       selection_state left_state = selection_state::unselected,
-                      selection_state right_state = selection_state::unselected) {
+                      selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_all_of(std::ranges::begin(left), std::ranges::end(left),
                                    std::ranges::begin(right), std::ranges::end(right),
                                    std::move(pred), std::move(comp),
@@ -412,12 +416,12 @@ template <std::ranges::input_range R1, std::ranges::input_range R2, class P, cla
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<R1>,
                                     std::ranges::range_reference_t<R2>>
-bool selection_any_of(R1&& left,
+auto selection_any_of(R1&& left,
                       R2&& right,
                       P pred,
                       C comp = {},
                       selection_state left_state = selection_state::unselected,
-                      selection_state right_state = selection_state::unselected) {
+                      selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_any_of(std::ranges::begin(left), std::ranges::end(left),
                                    std::ranges::begin(right), std::ranges::end(right),
                                    std::move(pred), std::move(comp),
@@ -433,16 +437,16 @@ template <std::input_iterator I1,
           std::sentinel_for<I2> S2,
           class C = std::less<>>
     requires std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-bool selection_includes(I1 left,
+auto selection_includes(I1 left,
                         S1 left_last,
                         I2 right,
                         S2 right_last,
                         C comp = {},
                         selection_state left_state = selection_state::unselected,
-                        selection_state right_state = selection_state::unselected) {
+                        selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_all_of(
         std::move(left), left_last, std::move(right), right_last,
-        [](bool a, bool b) { return a || !b; }, std::move(comp), left_state, right_state);
+        [](bool a, bool b) -> auto { return a || !b; }, std::move(comp), left_state, right_state);
 }
 
 /// Returns whether any region is selected by both operands.
@@ -453,13 +457,13 @@ template <std::input_iterator I1,
           std::sentinel_for<I2> S2,
           class C = std::less<>>
     requires std::strict_weak_order<C&, std::iter_reference_t<I1>, std::iter_reference_t<I2>>
-bool selection_intersects(I1 left,
+auto selection_intersects(I1 left,
                           S1 left_last,
                           I2 right,
                           S2 right_last,
                           C comp = {},
                           selection_state left_state = selection_state::unselected,
-                          selection_state right_state = selection_state::unselected) {
+                          selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_any_of(std::move(left), left_last, std::move(right), right_last,
                                    std::logical_and<>{}, std::move(comp), left_state, right_state);
 }
@@ -469,11 +473,11 @@ template <std::ranges::input_range R1, std::ranges::input_range R2, class C = st
     requires std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<R1>,
                                     std::ranges::range_reference_t<R2>>
-bool selection_intersects(R1&& left,
+auto selection_intersects(R1&& left,
                           R2&& right,
                           C comp = {},
                           selection_state left_state = selection_state::unselected,
-                          selection_state right_state = selection_state::unselected) {
+                          selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_any_of(left, right, std::logical_and<>{}, std::move(comp), left_state,
                                    right_state);
 }
@@ -497,7 +501,7 @@ public:
         requires(requires(S& s, T&& value) { s.push_back(std::forward<T>(value)); } ||
                  (std::constructible_from<std::ranges::range_value_t<S>, T &&> &&
                   requires(S& s, std::ranges::range_value_t<S>& value) { s.push_back(value); }))
-    const append_iterator& operator=(T&& value) const {
+    auto operator=(T&& value) const -> const append_iterator& {
         if constexpr (requires { _selection->push_back(std::forward<T>(value)); }) {
             _selection->push_back(std::forward<T>(value));
         } else {
@@ -508,11 +512,11 @@ public:
     }
 
     /// Returns an output position for the selection.
-    const append_iterator& operator*() const { return *this; }
+    auto operator*() const -> const append_iterator& { return *this; }
     /// Returns the output position unchanged.
-    append_iterator& operator++() { return *this; }
+    auto operator++() -> append_iterator& { return *this; }
     /// Returns the output position unchanged.
-    append_iterator operator++(int) { return *this; }
+    auto operator++(int) -> append_iterator { return *this; }
 };
 
 /// Builds an independent left-type result of a Boolean operation in O(B1+B2) time/result storage.
@@ -556,13 +560,13 @@ void visit(S&& selection,
 /// and O(log(B+2)) stack space for N elements and B boundaries; allocates no storage.
 template <std::forward_iterator S, std::forward_iterator I>
     requires selection_index<std::iter_value_t<S>> && std::permutable<I>
-I partition(S boundaries,
-            std::iter_difference_t<S> count,
-            I first,
-            I last,
-            std::iter_difference_t<I> offset,
-            bool inside,
-            bool front_selected) {
+auto partition(S boundaries,
+               std::iter_difference_t<S> count,
+               I first,
+               I last,
+               std::iter_difference_t<I> offset,
+               bool inside,
+               bool front_selected) -> I {
     if (count == 0) return inside == front_selected ? last : first;
     const auto half = count / 2;
     const auto middle_boundary = std::next(boundaries, half);
@@ -614,7 +618,7 @@ template <selection_result X, selection_range Y, class C = std::less<>>
         strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
     auto selection_difference(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(
-        x, y, [](bool left, bool right) { return left && !right; }, std::move(comp));
+        x, y, [](bool left, bool right) -> auto { return left && !right; }, std::move(comp));
 }
 
 /// Returns an independent left-type exclusive-or with its exclusive-or initial state.
@@ -624,7 +628,7 @@ template <selection_result X, selection_range Y, class C = std::less<>>
         strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
     auto selection_symmetric_difference(X&& x, Y&& y, C comp = {}) {
     return selection_detail::combine(
-        x, y, [](bool left, bool right) { return left != right; }, std::move(comp));
+        x, y, [](bool left, bool right) -> auto { return left != right; }, std::move(comp));
 }
 
 /// Returns whether x contains every selected interval of y, including initial/tail intervals.
@@ -632,11 +636,11 @@ template <selection_result X, selection_range Y, class C = std::less<>>
 template <std::ranges::input_range X, std::ranges::input_range Y, class C = std::less<>>
     requires std::
         strict_weak_order<C&, std::ranges::range_reference_t<X>, std::ranges::range_reference_t<Y>>
-    bool selection_includes(X&& x,
+    auto selection_includes(X&& x,
                             Y&& y,
                             C comp = {},
                             selection_state left_state = selection_state::unselected,
-                            selection_state right_state = selection_state::unselected) {
+                            selection_state right_state = selection_state::unselected) -> bool {
     return stlab::selection_includes(std::ranges::begin(x), std::ranges::end(x),
                                      std::ranges::begin(y), std::ranges::end(y), std::move(comp),
                                      selection_detail::initial_state(x, left_state),
@@ -650,12 +654,12 @@ template <std::ranges::input_range X, std::ranges::input_range Y, class O, class
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<X>,
                                     std::ranges::range_reference_t<Y>>
-O selection_union(X&& x,
-                  Y&& y,
-                  O output,
-                  C comp = {},
-                  selection_state left_state = selection_state::unselected,
-                  selection_state right_state = selection_state::unselected) {
+auto selection_union(X&& x,
+                     Y&& y,
+                     O output,
+                     C comp = {},
+                     selection_state left_state = selection_state::unselected,
+                     selection_state right_state = selection_state::unselected) -> O {
     return stlab::selection_combine(x, y, std::move(output), std::logical_or<>{}, std::move(comp),
                                     left_state, right_state)
         .out;
@@ -668,12 +672,12 @@ template <std::ranges::input_range X, std::ranges::input_range Y, class O, class
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<X>,
                                     std::ranges::range_reference_t<Y>>
-O selection_intersection(X&& x,
-                         Y&& y,
-                         O output,
-                         C comp = {},
-                         selection_state left_state = selection_state::unselected,
-                         selection_state right_state = selection_state::unselected) {
+auto selection_intersection(X&& x,
+                            Y&& y,
+                            O output,
+                            C comp = {},
+                            selection_state left_state = selection_state::unselected,
+                            selection_state right_state = selection_state::unselected) -> O {
     return stlab::selection_combine(x, y, std::move(output), std::logical_and<>{}, std::move(comp),
                                     left_state, right_state)
         .out;
@@ -686,15 +690,15 @@ template <std::ranges::input_range X, std::ranges::input_range Y, class O, class
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<X>,
                                     std::ranges::range_reference_t<Y>>
-O selection_difference(X&& x,
-                       Y&& y,
-                       O output,
-                       C comp = {},
-                       selection_state left_state = selection_state::unselected,
-                       selection_state right_state = selection_state::unselected) {
+auto selection_difference(X&& x,
+                          Y&& y,
+                          O output,
+                          C comp = {},
+                          selection_state left_state = selection_state::unselected,
+                          selection_state right_state = selection_state::unselected) -> O {
     return stlab::selection_combine(
-               x, y, std::move(output), [](bool a, bool b) { return a && !b; }, std::move(comp),
-               left_state, right_state)
+               x, y, std::move(output), [](bool a, bool b) -> auto { return a && !b; },
+               std::move(comp), left_state, right_state)
         .out;
 }
 
@@ -705,12 +709,13 @@ template <std::ranges::input_range X, std::ranges::input_range Y, class O, class
              std::strict_weak_order<C&,
                                     std::ranges::range_reference_t<X>,
                                     std::ranges::range_reference_t<Y>>
-O selection_symmetric_difference(X&& x,
-                                 Y&& y,
-                                 O output,
-                                 C comp = {},
-                                 selection_state left_state = selection_state::unselected,
-                                 selection_state right_state = selection_state::unselected) {
+auto selection_symmetric_difference(X&& x,
+                                    Y&& y,
+                                    O output,
+                                    C comp = {},
+                                    selection_state left_state = selection_state::unselected,
+                                    selection_state right_state = selection_state::unselected)
+    -> O {
     return stlab::selection_combine(x, y, std::move(output), std::not_equal_to<>{}, std::move(comp),
                                     left_state, right_state)
         .out;
@@ -736,7 +741,7 @@ auto selection_size(S&& selection, R&& range, selection_state initial = selectio
         }
         if (inside) result += static_cast<difference_type>(std::ranges::size(range)) - previous;
     } else {
-        auto count = [&](auto&&, bool inside) { result += inside; };
+        auto count = [&](auto&&, bool inside) -> auto { result += inside; };
         selection_detail::visit(selection, range, count, initial);
     }
     return result;
@@ -755,7 +760,7 @@ auto bound(I first, S last, const T& point, C& comp, F skipped) {
     while (count != 0) {
         const auto half = count / 2;
         auto middle = std::ranges::next(first, half);
-        const bool precedes = [&] {
+        const bool precedes = [&]() -> auto {
             if constexpr (Upper)
                 return !std::invoke(comp, point, *middle);
             else
@@ -783,7 +788,8 @@ auto bound(I first, S last, const T& point, C& comp, F skipped) {
 template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
     requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
 auto selection_lower_bound(I first, S last, const T& point, C comp = {}) {
-    return selection_detail::bound<false>(std::move(first), last, point, comp, [](auto&&) {});
+    return selection_detail::bound<false>(std::move(first), last, point, comp,
+                                          [](auto&&) -> auto {});
 }
 
 /// Borrows the first boundary greater than point and returns its preceding boundary count.
@@ -791,7 +797,8 @@ auto selection_lower_bound(I first, S last, const T& point, C comp = {}) {
 template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
     requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
 auto selection_upper_bound(I first, S last, const T& point, C comp = {}) {
-    return selection_detail::bound<true>(std::move(first), last, point, comp, [](auto&&) {});
+    return selection_detail::bound<true>(std::move(first), last, point, comp,
+                                         [](auto&&) -> auto {});
 }
 
 /// Looks up a lower boundary in borrowed storage; the iterator contract and example apply.
@@ -818,11 +825,11 @@ auto selection_upper_bound(R&& range, const T& point, C comp = {}) {
 /// Example: initially unselected {"ab","abc","ac"} contains "ab" and "ac", but not "abc".
 template <std::forward_iterator I, std::sentinel_for<I> S, class T, class C = std::less<>>
     requires std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
-bool selection_contains(I first,
+auto selection_contains(I first,
                         S last,
                         const T& point,
                         C comp = {},
-                        selection_state initial = selection_state::unselected) {
+                        selection_state initial = selection_state::unselected) -> bool {
     auto result = stlab::selection_upper_bound(std::move(first), last, point, std::move(comp));
     return (initial == selection_state::selected) != (result.second % 2 != 0);
 }
@@ -831,10 +838,10 @@ bool selection_contains(I first,
 /// Otherwise initial applies. The iterator contract and string example apply.
 template <std::ranges::forward_range R, class T, class C = std::less<>>
     requires std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
-bool selection_contains(R&& range,
+auto selection_contains(R&& range,
                         const T& point,
                         C comp = {},
-                        selection_state initial = selection_state::unselected) {
+                        selection_state initial = selection_state::unselected) -> bool {
     return stlab::selection_contains(std::ranges::begin(range), std::ranges::end(range), point,
                                      std::move(comp),
                                      selection_detail::initial_state(range, initial));
@@ -858,15 +865,15 @@ struct selection_interval_result {
 template <std::forward_iterator I, std::sentinel_for<I> S, std::copyable T, class C = std::less<>>
     requires std::constructible_from<T, std::iter_reference_t<I>> &&
              std::strict_weak_order<C&, std::iter_reference_t<I>, const T&>
-selection_interval_result<T> selection_find_interval(
-    I first,
-    S last,
-    T lower,
-    T upper,
-    const T& point,
-    C comp = {},
-    selection_state initial = selection_state::unselected) {
-    auto skipped = [&](auto&& key) {
+auto selection_find_interval(I first,
+                             S last,
+                             T lower,
+                             T upper,
+                             const T& point,
+                             C comp = {},
+                             selection_state initial = selection_state::unselected)
+    -> selection_interval_result<T> {
+    auto skipped = [&](auto&& key) -> auto {
         if (std::invoke(comp, lower, key)) lower = T(key);
     };
     auto [boundary, count] =
@@ -880,13 +887,13 @@ selection_interval_result<T> selection_find_interval(
 template <std::ranges::forward_range R, std::copyable T, class C = std::less<>>
     requires std::constructible_from<T, std::ranges::range_reference_t<R>> &&
              std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&>
-selection_interval_result<T> selection_find_interval(
-    R&& range,
-    T lower,
-    T upper,
-    const T& point,
-    C comp = {},
-    selection_state initial = selection_state::unselected) {
+auto selection_find_interval(R&& range,
+                             T lower,
+                             T upper,
+                             const T& point,
+                             C comp = {},
+                             selection_state initial = selection_state::unselected)
+    -> selection_interval_result<T> {
     return stlab::selection_find_interval(
         std::ranges::begin(range), std::ranges::end(range), std::move(lower), std::move(upper),
         point, std::move(comp), selection_detail::initial_state(range, initial));
@@ -906,13 +913,13 @@ template <std::input_iterator I,
     requires std::constructible_from<T, std::iter_reference_t<I>> &&
              std::strict_weak_order<C&, std::iter_reference_t<I>, const T&> &&
              std::invocable<P&, const T&, const T&>
-P selection_for_each_interval(I first,
-                              S last,
-                              T lower,
-                              const T& upper,
-                              P proc,
-                              C comp = {},
-                              selection_state initial = selection_state::unselected) {
+auto selection_for_each_interval(I first,
+                                 S last,
+                                 T lower,
+                                 const T& upper,
+                                 P proc,
+                                 C comp = {},
+                                 selection_state initial = selection_state::unselected) -> P {
     if (!std::invoke(comp, lower, upper)) return proc;
     bool inside = initial == selection_state::selected;
     for (; first != last && !std::invoke(comp, lower, *first); ++first)
@@ -932,12 +939,12 @@ template <std::ranges::input_range R, std::copyable T, class P, class C = std::l
     requires std::constructible_from<T, std::ranges::range_reference_t<R>> &&
              std::strict_weak_order<C&, std::ranges::range_reference_t<R>, const T&> &&
              std::invocable<P&, const T&, const T&>
-P selection_for_each_interval(R&& range,
-                              T lower,
-                              const T& upper,
-                              P proc,
-                              C comp = {},
-                              selection_state initial = selection_state::unselected) {
+auto selection_for_each_interval(R&& range,
+                                 T lower,
+                                 const T& upper,
+                                 P proc,
+                                 C comp = {},
+                                 selection_state initial = selection_state::unselected) -> P {
     return stlab::selection_for_each_interval(
         std::ranges::begin(range), std::ranges::end(range), std::move(lower), upper,
         std::move(proc), std::move(comp), selection_detail::initial_state(range, initial));
@@ -960,7 +967,7 @@ auto selection_measure(I first,
                        selection_state initial = selection_state::unselected)
     -> decltype(upper - lower) {
     decltype(upper - lower) result{};
-    auto add = [&](const T& a, const T& b) { result += b - a; };
+    auto add = [&](const T& a, const T& b) -> auto { result += b - a; };
     stlab::selection_for_each_interval(std::move(first), last, std::move(lower), upper, add,
                                        std::move(comp), initial);
     return result;
@@ -987,11 +994,11 @@ auto selection_measure(R&& range,
 /// Takes O(N+B) time and O(K) assignments for K selected elements.
 template <selection_detail::offset_boundaries S, std::ranges::input_range R, class O>
     requires std::indirectly_copyable<std::ranges::iterator_t<R>, O>
-O selection_copy(S&& selection,
-                 R&& range,
-                 O output,
-                 selection_state initial = selection_state::unselected) {
-    auto copy = [&](auto&& value, bool inside) {
+auto selection_copy(S&& selection,
+                    R&& range,
+                    O output,
+                    selection_state initial = selection_state::unselected) -> O {
+    auto copy = [&](auto&& value, bool inside) -> auto {
         if (inside) *output++ = std::forward<decltype(value)>(value);
     };
     selection_detail::visit(selection, range, copy, initial);
@@ -1005,12 +1012,13 @@ O selection_copy(S&& selection,
 template <selection_detail::offset_boundaries S, std::ranges::input_range R, class O1, class O2>
     requires std::indirectly_copyable<std::ranges::iterator_t<R>, O1> &&
              std::indirectly_copyable<std::ranges::iterator_t<R>, O2>
-std::pair<O1, O2> selection_partition_copy(S&& selection,
-                                           R&& range,
-                                           O1 false_output,
-                                           O2 true_output,
-                                           selection_state initial = selection_state::unselected) {
-    auto copy = [&](auto&& value, bool inside) {
+auto selection_partition_copy(S&& selection,
+                              R&& range,
+                              O1 false_output,
+                              O2 true_output,
+                              selection_state initial = selection_state::unselected)
+    -> std::pair<O1, O2> {
+    auto copy = [&](auto&& value, bool inside) -> auto {
         if (inside)
             *true_output++ = std::forward<decltype(value)>(value);
         else
@@ -1025,11 +1033,11 @@ std::pair<O1, O2> selection_partition_copy(S&& selection,
 /// for K selected elements, without copying proc during traversal. See the shared example.
 template <selection_detail::offset_boundaries S, std::ranges::input_range R, class P>
     requires std::invocable<P&, std::ranges::range_reference_t<R>>
-P selection_for_each(S&& selection,
-                     R&& range,
-                     P proc,
-                     selection_state initial = selection_state::unselected) {
-    auto apply = [&](auto&& value, bool inside) {
+auto selection_for_each(S&& selection,
+                        R&& range,
+                        P proc,
+                        selection_state initial = selection_state::unselected) -> P {
+    auto apply = [&](auto&& value, bool inside) -> auto {
         if (inside) std::invoke(proc, std::forward<decltype(value)>(value));
     };
     selection_detail::visit(selection, range, apply, initial);
@@ -1044,12 +1052,12 @@ P selection_for_each(S&& selection,
 /// O(log(B+2)) stack space, and no dynamic storage. See the shared example.
 template <std::forward_iterator S, std::sentinel_for<S> Sentinel, std::forward_iterator I>
     requires selection_index<std::iter_value_t<S>> && std::permutable<I>
-I selection_stable_partition(S selection_first,
-                             Sentinel selection_last,
-                             I first,
-                             I range_first,
-                             I range_last,
-                             std::size_t prior_boundary_count = 0) {
+auto selection_stable_partition(S selection_first,
+                                Sentinel selection_last,
+                                I first,
+                                I range_first,
+                                I range_last,
+                                std::size_t prior_boundary_count = 0) -> I {
     return selection_detail::partition(
         selection_first, std::ranges::distance(selection_first, selection_last), range_first,
         range_last, std::distance(first, range_first), prior_boundary_count % 2 != 0, false);
@@ -1115,7 +1123,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, class O, class Next, cl
              std::convertible_to<std::invoke_result_t<Next&, const std::iter_value_t<I>&>,
                                  std::iter_value_t<I>> &&
              std::strict_weak_order<C&, const std::iter_value_t<I>&, std::iter_reference_t<I>>
-O selection_from_values(I first, S last, O output, Next next, C comp = {}) {
+auto selection_from_values(I first, S last, O output, Next next, C comp = {}) -> O {
     while (first != last) {
         using value_type = std::iter_value_t<I>;
         value_type value(*first);
@@ -1141,7 +1149,7 @@ template <std::ranges::input_range R, class O, class Next, class C = std::less<>
         stlab::selection_from_values(std::ranges::begin(range), std::ranges::end(range),
                                      std::move(output), std::move(next), std::move(comp));
     }
-O selection_from_values(R&& range, O output, Next next, C comp = {}) {
+auto selection_from_values(R&& range, O output, Next next, C comp = {}) -> O {
     return stlab::selection_from_values(std::ranges::begin(range), std::ranges::end(range),
                                         std::move(output), std::move(next), std::move(comp));
 }
@@ -1153,7 +1161,7 @@ O selection_from_values(R&& range, O output, Next next, C comp = {}) {
 template <std::input_iterator I, std::sentinel_for<I> S, class O>
     requires selection_index<std::iter_value_t<I>> && std::indirectly_copyable<I, O> &&
              std::indirectly_writable<O, std::iter_value_t<I>>
-O selection_from_indices(I first, S last, O output) {
+auto selection_from_indices(I first, S last, O output) -> O {
     return stlab::selection_from_values(
         std::move(first), last, std::move(output),
         [](std::iter_value_t<I> value) -> std::iter_value_t<I> { return ++value; });
@@ -1163,7 +1171,7 @@ O selection_from_indices(I first, S last, O output) {
 template <std::input_iterator I, std::sentinel_for<I> S, class O>
     requires selection_index<std::iter_value_t<I>> && std::indirectly_copyable<I, O> &&
              std::indirectly_writable<O, std::iter_value_t<I>>
-O selection_from_values(I first, S last, O output) {
+auto selection_from_values(I first, S last, O output) -> O {
     return stlab::selection_from_indices(std::move(first), last, std::move(output));
 }
 
@@ -1172,7 +1180,7 @@ template <std::ranges::input_range R, class O>
     requires selection_index<std::ranges::range_value_t<R>> &&
              std::indirectly_copyable<std::ranges::iterator_t<R>, O> &&
              std::indirectly_writable<O, std::ranges::range_value_t<R>>
-O selection_from_indices(R&& range, O output) {
+auto selection_from_indices(R&& range, O output) -> O {
     return stlab::selection_from_indices(std::ranges::begin(range), std::ranges::end(range),
                                          std::move(output));
 }
@@ -1182,7 +1190,7 @@ template <std::ranges::input_range R, class O>
     requires selection_index<std::ranges::range_value_t<R>> &&
              std::indirectly_copyable<std::ranges::iterator_t<R>, O> &&
              std::indirectly_writable<O, std::ranges::range_value_t<R>>
-O selection_from_values(R&& range, O output) {
+auto selection_from_values(R&& range, O output) -> O {
     return stlab::selection_from_indices(range, std::move(output));
 }
 
@@ -1190,7 +1198,7 @@ O selection_from_values(R&& range, O output) {
 /// selection_from_indices's preconditions/example apply; O(N) time and result storage.
 template <class Selection, std::ranges::input_range R>
     requires selection_result<Selection> && selection_index<std::ranges::range_value_t<R>>
-Selection selection_from_indices(R&& indices) {
+auto selection_from_indices(R&& indices) -> Selection {
     Selection result(false);
     stlab::selection_from_indices(std::ranges::begin(indices), std::ranges::end(indices),
                                   selection_detail::append_iterator(result));
@@ -1204,11 +1212,11 @@ Selection selection_from_indices(R&& indices) {
 template <std::input_iterator I, std::sentinel_for<I> S, selection_index N, class O>
     requires selection_index<std::iter_value_t<I>> && std::weakly_incrementable<O> &&
              std::indirectly_writable<O, N>
-O selection_to_indices(I boundary,
-                       S last,
-                       N max_index,
-                       O output,
-                       selection_state initial = selection_state::unselected) {
+auto selection_to_indices(I boundary,
+                          S last,
+                          N max_index,
+                          O output,
+                          selection_state initial = selection_state::unselected) -> O {
     bool inside = initial == selection_state::selected;
     N index = 0;
     while (boundary != last) {
@@ -1238,16 +1246,18 @@ O selection_to_indices(I boundary,
 template <std::ranges::input_range R, selection_index N, class O>
     requires selection_index<std::ranges::range_value_t<R>> && std::weakly_incrementable<O> &&
              std::indirectly_writable<O, N>
-O selection_to_indices(R&& range,
-                       N max_index,
-                       O output,
-                       selection_state initial = selection_state::unselected) {
+auto selection_to_indices(R&& range,
+                          N max_index,
+                          O output,
+                          selection_state initial = selection_state::unselected) -> O {
     return stlab::selection_to_indices(std::ranges::begin(range), std::ranges::end(range),
                                        max_index, std::move(output),
                                        selection_detail::initial_state(range, initial));
 }
 
 /** @} */
+
+// NOLINTEND(bugprone-easily-swappable-parameters)
 
 STLAB_ALGORITHM_VERSION_NAMESPACE_END()
 } // namespace stlab

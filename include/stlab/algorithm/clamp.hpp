@@ -30,7 +30,7 @@ STLAB_ALGORITHM_VERSION_NAMESPACE_BEGIN()
 /// Example: `clamp(value, low, high) = 0` changes the selected argument.
 template <class T, class C = std::less<>>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& clamp(T& value, T& low, T& high, C comp = {}) {
+constexpr auto clamp(T& value, T& low, T& high, C comp = {}) -> T& {
     return stlab::select_1_3_ac(low, value, high, std::move(comp));
 }
 
@@ -40,7 +40,7 @@ constexpr T& clamp(T& value, T& low, T& high, C comp = {}) {
 /// Example: `clamp_unordered(value, high, low)` also accepts reversed bounds.
 template <class T, class C = std::less<>>
     requires std::strict_weak_order<C&, T&, T&>
-constexpr T& clamp_unordered(T& value, T& low, T& high, C comp = {}) {
+constexpr auto clamp_unordered(T& value, T& low, T& high, C comp = {}) -> T& {
     return stlab::select_1_3(low, value, high, std::move(comp));
 }
 

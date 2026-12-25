@@ -33,8 +33,8 @@ template <std::forward_iterator I,
           class C = std::less<>,
           class P = std::identity>
     requires std::indirect_strict_weak_order<C, std::projected<I, P>>
-constexpr I strictly_sorted_until(I first, S last, C comp = {}, P proj = {}) {
-    auto result = std::ranges::adjacent_find(first, last, [&](auto&& a, auto&& b) {
+constexpr auto strictly_sorted_until(I first, S last, C comp = {}, P proj = {}) -> I {
+    auto result = std::ranges::adjacent_find(first, last, [&](auto&& a, auto&& b) -> auto {
         return !std::invoke(comp, std::invoke(proj, std::forward<decltype(a)>(a)),
                             std::invoke(proj, std::forward<decltype(b)>(b)));
     });
@@ -62,7 +62,7 @@ template <std::forward_iterator I,
           class C = std::less<>,
           class P = std::identity>
     requires std::indirect_strict_weak_order<C, std::projected<I, P>>
-constexpr bool is_strictly_sorted(I first, S last, C comp = {}, P proj = {}) {
+constexpr auto is_strictly_sorted(I first, S last, C comp = {}, P proj = {}) -> bool {
     return stlab::strictly_sorted_until(first, last, std::move(comp), std::move(proj)) == last;
 }
 
@@ -71,7 +71,7 @@ constexpr bool is_strictly_sorted(I first, S last, C comp = {}, P proj = {}) {
 /// Example: `is_strictly_sorted(values, std::greater<>{})` tests strict decrease.
 template <std::ranges::forward_range R, class C = std::less<>, class P = std::identity>
     requires std::indirect_strict_weak_order<C, std::projected<std::ranges::iterator_t<R>, P>>
-constexpr bool is_strictly_sorted(R&& range, C comp = {}, P proj = {}) {
+constexpr auto is_strictly_sorted(R&& range, C comp = {}, P proj = {}) -> bool {
     return stlab::is_strictly_sorted(std::ranges::begin(range), std::ranges::end(range),
                                      std::move(comp), std::move(proj));
 }
