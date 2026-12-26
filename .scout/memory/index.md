@@ -11,6 +11,7 @@
 - [[knowledge/node-link-recipe.md|Node Link Recipe]] (procedure, 0.70) `node-link` `set-next-fn` `customization` `intrusive-iterator` `test-recipe`
 - [[knowledge/public-header-lint-and-template-instantiation-coverage.md|Public-header lint and template-instantiation coverage]] (pattern, 1.00) `clang-tidy` `public-headers` `testing`
 - [[knowledge/range-and-iterator-api-pairing-pattern.md|Range and Iterator API Pairing Pattern]] (pattern, 0.70) `range-api` `iterator` `sentinel` `borrowed-range` `overload-pattern`
+- [[knowledge/release-tag-documentation-deployment-policy.md|Release-tag documentation deployment policy]] (pattern, 1.00) `release` `documentation` `github-pages` `deployment-policy`
 - [[knowledge/rotate-retains-ordered-middle-positions-without-length-scans.md|Rotate retains ordered middle positions without length scans]] (decision, 0.99) `algorithms` `rotation` `iterator-cost`
 - [[knowledge/selection-queries-preserve-boundary-traversal-information.md|Selection queries preserve boundary traversal information]] (decision, 0.99) `selection` `algorithm-complexity`
 - [[knowledge/selection-value-construction-preserves-move-only-coordinates.md|Selection value construction preserves move-only coordinates]] (pattern, 0.99) `selection` `generic-algorithms` `move-semantics` `regression`
