@@ -15,10 +15,10 @@ STLab or Adobe Source Libraries (ASL) interfaces.
 ## Use the library
 
 Include [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) in your CMake
-project, then fetch version 4.0.0 and link `stlab::algorithm`:
+project, then fetch version 4.0.1 and link `stlab::algorithm`:
 
 ```cmake
-CPMAddPackage("gh:stlab/stlab-algorithm@4.0.0")
+CPMAddPackage("gh:stlab/stlab-algorithm@4.0.1")
 target_link_libraries(YOUR_TARGET PRIVATE stlab::algorithm)
 ```
 
